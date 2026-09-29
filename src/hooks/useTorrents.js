@@ -36,7 +36,7 @@ export function useTorrents() {
     }, []);
 
     const removeTorrent = useCallback(async (infoHash, deleteData = false) => {
-        await window.ipcRenderer.invoke('remove-torrent', infoHash, deleteData);
+        return await window.ipcRenderer.invoke('remove-torrent', infoHash, deleteData);
     }, []);
 
     const pauseTorrent = useCallback(async (infoHash) => {
@@ -48,7 +48,7 @@ export function useTorrents() {
     }, []);
 
     const reverify = useCallback(async (infoHash) => {
-        await window.ipcRenderer.invoke('reverify-torrent', infoHash);
+        return await window.ipcRenderer.invoke('reverify-torrent', infoHash);
     }, []);
 
     const toggleFileSelection = useCallback(async (infoHash, fileIndexOrIndices, selected) => {

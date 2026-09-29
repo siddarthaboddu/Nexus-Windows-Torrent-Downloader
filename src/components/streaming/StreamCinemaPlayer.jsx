@@ -54,6 +54,24 @@ const GATE_SECONDS = 3
 const REBUFFER_LOW_WATER_SECONDS = 1
 const PREBUFFER_SECONDS = 15 * 60 // opt-in deep buffer: pause and fill this far ahead, then auto-resume
 const RESUME_KEY = (h, i) => `nexus:pos:${h}:${i}`
+const PLAYER_PREFERENCES_KEY = 'nexus:player-preferences:v1'
+const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2]
+
+const loadPlayerPreferences = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PLAYER_PREFERENCES_KEY) || '{}')
+    return {
+      volume: Number.isFinite(saved.volume) ? Math.max(0, Math.min(1, saved.volume)) : 1,
+      isMuted: typeof saved.isMuted === 'boolean' ? saved.isMuted : false,
+      autoplayNext: typeof saved.autoplayNext === 'boolean' ? saved.autoplayNext : true,
+      playbackRate: PLAYBACK_RATES.includes(saved.playbackRate) ? saved.playbackRate : 1,
+      subtitleSize: ['s', 'm', 'l'].includes(saved.subtitleSize) ? saved.subtitleSize : 'm',
+      subtitleDelay: Number.isFinite(saved.subtitleDelay) ? Math.max(-5, Math.min(5, saved.subtitleDelay)) : 0
+    }
+  } catch {
+    return { volume: 1, isMuted: false, autoplayNext: true, playbackRate: 1, subtitleSize: 'm', subtitleDelay: 0 }
+  }
+}
 
 const loadSavedPosition = (infoHash, fileIndex) => {
   try {
@@ -139,12 +157,13 @@ export default function StreamCinemaPlayer({
   const stuckRef = useRef({ t: 0, at: 0 }) // last playback-progress timestamp (decoder watchdog)
   const cueBaseRef = useRef(new Map()) // trackId -> [{ cue, start, end }]
   const subtitleDelayRef = useRef(0)
+  const [savedPreferences] = useState(loadPlayerPreferences)
 
   const [isPlaying, setIsPlaying] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
-  const [volume, setVolume] = useState(1)
-  const [isMuted, setIsMuted] = useState(false)
+  const [volume, setVolume] = useState(savedPreferences.volume)
+  const [isMuted, setIsMuted] = useState(savedPreferences.isMuted)
   const [bufferedPercent, setBufferedPercent] = useState(0)
   const [bufferAhead, setBufferAhead] = useState(0) // contiguous seconds ahead of playhead
   const [bufferedRanges, setBufferedRanges] = useState([])
@@ -152,19 +171,19 @@ export default function StreamCinemaPlayer({
   const [isGating, setIsGating] = useState(true) // buffer-gated autoplay
   const [waitingForPieces, setWaitingForPieces] = useState(false)
   const [prebuffering, setPrebuffering] = useState(false) // deep 15-min buffer mode
-  const [autoplayNext, setAutoplayNext] = useState(true)
+  const [autoplayNext, setAutoplayNext] = useState(savedPreferences.autoplayNext)
   const [resumeNote, setResumeNote] = useState(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [showControls, setShowControls] = useState(true)
-  const [playbackRate, setPlaybackRate] = useState(1)
+  const [playbackRate, setPlaybackRate] = useState(savedPreferences.playbackRate)
   const [showRateMenu, setShowRateMenu] = useState(false)
   const [showFileDrawer, setShowFileDrawer] = useState(false)
   const [playbackError, setPlaybackError] = useState(null)
   const [showStats, setShowStats] = useState(false)
   const [audioTracks, setAudioTracks] = useState([]) // { index, label, language, enabled }
   const [showAudioMenu, setShowAudioMenu] = useState(false)
-  const [subtitleDelay, setSubtitleDelay] = useState(0) // seconds, -5..+5
-  const [subtitleSize, setSubtitleSize] = useState('m') // s | m | l
+  const [subtitleDelay, setSubtitleDelay] = useState(savedPreferences.subtitleDelay) // seconds, -5..+5
+  const [subtitleSize, setSubtitleSize] = useState(savedPreferences.subtitleSize) // s | m | l
   const [showSubtitleMenu, setShowSubtitleMenu] = useState(false)
   const [showCastMenu, setShowCastMenu] = useState(false)
   const [lanIp, setLanIp] = useState(null) // null = not fetched, false = unavailable
@@ -172,6 +191,31 @@ export default function StreamCinemaPlayer({
   const [uploadedSubs, setUploadedSubs] = useState([]) // { id, label, url }
   const [activeSubtitle, setActiveSubtitle] = useState('off') // 'off' | subtitle url | uploaded id
   const subtitleInputRef = useRef(null)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PLAYER_PREFERENCES_KEY, JSON.stringify({
+        volume,
+        isMuted,
+        autoplayNext,
+        playbackRate,
+        subtitleSize,
+        subtitleDelay
+      }))
+    } catch {
+      // Player preferences are best-effort in private or quota-limited storage.
+    }
+  }, [volume, isMuted, autoplayNext, playbackRate, subtitleSize, subtitleDelay])
+
+  // A file switch remounts the <video> element. Reapply saved preferences to
+  // the new element so its controls match the visible player state.
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+    video.volume = volume
+    video.muted = isMuted
+    video.playbackRate = playbackRate
+  }, [streamData?.streamUrl, volume, isMuted, playbackRate])
 
   // Auto-hide controls after user inactivity
   const handleUserActivity = useCallback(() => {

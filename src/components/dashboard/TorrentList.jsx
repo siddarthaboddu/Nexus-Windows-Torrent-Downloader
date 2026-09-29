@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Pause, Play, Trash2, Package, ChevronDown, ChevronUp, Folder, RotateCw, Link, Check, Search, PauseCircle, PlayCircle } from 'lucide-react';
 import TorrentDetails from './TorrentDetails';
 import clsx from 'clsx';
@@ -13,6 +13,18 @@ const ProgressBar = ({ progress }) => (
         />
     </div>
 );
+
+const SORT_KEY = 'nexus:transfer-sort'
+const SORT_OPTIONS = new Set(['default', 'name', 'progress', 'speed', 'size'])
+
+const loadSortPreference = () => {
+    try {
+        const saved = localStorage.getItem(SORT_KEY)
+        return SORT_OPTIONS.has(saved) ? saved : 'default'
+    } catch {
+        return 'default'
+    }
+}
 
 const TorrentCard = ({
     torrent,
@@ -270,6 +282,11 @@ const TorrentList = ({
     showTorrentContextMenu
 }) => {
     const [searchQuery, setSearchQuery] = useState('');
+    const [sortBy, setSortBy] = useState(loadSortPreference);
+
+    useEffect(() => {
+        try { localStorage.setItem(SORT_KEY, sortBy) } catch { /* preference is best-effort */ }
+    }, [sortBy]);
 
     if (torrents.length === 0) {
         return (
@@ -284,11 +301,26 @@ const TorrentList = ({
         ? torrents.filter(t => (t.name || '').toLowerCase().includes(q) || (t.infoHash || '').toLowerCase().includes(q))
         : torrents;
 
+    const sortGroup = (items) => {
+        if (sortBy === 'default') return items
+        const sorted = [...items]
+        if (sortBy === 'name') {
+            return sorted.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' }))
+        }
+        if (sortBy === 'progress') {
+            return sorted.sort((a, b) => (a.progress || 0) - (b.progress || 0))
+        }
+        if (sortBy === 'speed') {
+            return sorted.sort((a, b) => (b.downloadSpeed || 0) - (a.downloadSpeed || 0))
+        }
+        return sorted.sort((a, b) => (b.length || 0) - (a.length || 0))
+    }
+
     const groups = {
-        Downloading: filteredTorrents.filter(t => t.state === 'Downloading'),
-        Seeding: filteredTorrents.filter(t => t.state === 'Seeding'),
-        Paused: filteredTorrents.filter(t => t.state === 'Paused'),
-        Completed: filteredTorrents.filter(t => t.state === 'Completed')
+        Downloading: sortGroup(filteredTorrents.filter(t => t.state === 'Downloading')),
+        Seeding: sortGroup(filteredTorrents.filter(t => t.state === 'Seeding')),
+        Paused: sortGroup(filteredTorrents.filter(t => t.state === 'Paused')),
+        Completed: sortGroup(filteredTorrents.filter(t => t.state === 'Completed'))
     };
 
     const groupOrder = ['Downloading', 'Seeding', 'Paused', 'Completed'];
@@ -317,6 +349,21 @@ const TorrentList = ({
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
+                    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <span>Sort</span>
+                        <select
+                            aria-label="Sort transfers"
+                            value={sortBy}
+                            onChange={(e) => setSortBy(e.target.value)}
+                            className="max-w-36 rounded-lg border border-border/50 bg-secondary/60 px-2 py-1.5 text-xs text-foreground focus:outline-none focus:border-primary"
+                        >
+                            <option value="default">Default order</option>
+                            <option value="name">Name A–Z</option>
+                            <option value="progress">Least complete</option>
+                            <option value="speed">Fastest download</option>
+                            <option value="size">Largest first</option>
+                        </select>
+                    </label>
                     {onPauseAll && (
                         <button
                             onClick={onPauseAll}

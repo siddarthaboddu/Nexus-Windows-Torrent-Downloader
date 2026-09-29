@@ -1,14 +1,17 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import Layout from './components/layout/Layout'
 import TorrentList from './components/dashboard/TorrentList'
 import Settings from './components/dashboard/Settings'
 import AddTorrentModal from './components/modals/AddTorrentModal'
 import DeleteTorrentModal from './components/modals/DeleteTorrentModal'
 import StreamView from './components/streaming/StreamView'
+import SearchView from './components/search/SearchView'
 import { useTorrents } from './hooks/useTorrents'
+import { useToast } from './contexts/ToastContext'
 import { Plus } from 'lucide-react'
 
 function App() {
+  const notify = useToast()
   const [activeTab, setActiveTab] = useState('dashboard')
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
   const {
@@ -30,24 +33,43 @@ function App() {
   } = useTorrents()
 
   const [deleteModal, setDeleteModal] = useState({ isOpen: false, torrent: null })
+  const [isRemovingTorrent, setIsRemovingTorrent] = useState(false)
   const [defaultPath, setDefaultPath] = useState('')
   const [appConfig, setAppConfig] = useState({ compactMode: false })
   const [initialMagnet, setInitialMagnet] = useState('')
   const [initialFile, setInitialFile] = useState(null)
   const [isDraggingFile, setIsDraggingFile] = useState(false)
+  const [streamRequest, setStreamRequest] = useState(null) // { magnet, ts } from Search
 
   const torrentsRef = useRef(torrents)
   useEffect(() => {
     torrentsRef.current = torrents
   }, [torrents])
 
-  const openDeleteModal = (infoHash) => {
+  const openDeleteModal = useCallback((infoHash) => {
     const targetHash = (infoHash || '').toLowerCase()
     const torrent = torrentsRef.current.find(t => (t.infoHash || '').toLowerCase() === targetHash)
     if (torrent) {
       setDeleteModal({ isOpen: true, torrent })
     }
-  }
+  }, [])
+
+  const handleReverify = useCallback(async (infoHash) => {
+    try {
+      const result = await reverify(infoHash)
+      if (result?.alreadyRunning) {
+        notify('A recheck is already running for this torrent.', 'info')
+      } else if (!result?.started) {
+        throw new Error(result?.reason === 'not-found'
+          ? 'This torrent is no longer in the transfer list.'
+          : 'The integrity check could not be started.')
+      } else {
+        notify('Integrity check queued. The torrent will resume if it was paused.', 'success')
+      }
+    } catch (error) {
+      notify(`Could not recheck torrent: ${error.message || 'Unknown error'}`, 'error')
+    }
+  }, [reverify, notify])
 
   useEffect(() => {
     let mounted = true;
@@ -119,7 +141,7 @@ function App() {
             })
 
             removeReverify = window.ipcRenderer.on('context-menu-reverify', (hash) => {
-              reverify(hash)
+              handleReverify(hash)
             })
           }
         }
@@ -138,7 +160,7 @@ function App() {
       if (removeDeleteTorrent) removeDeleteTorrent();
       if (removeReverify) removeReverify();
     }
-  }, [])
+  }, [handleReverify, openDeleteModal, pauseTorrent, resumeTorrent])
 
   const handleWindowDragOver = (e) => {
     e.preventDefault();
@@ -182,11 +204,25 @@ function App() {
   }
 
 
-  const handleConfirmDelete = (deleteData) => {
-    if (deleteModal.torrent) {
-      removeTorrent(deleteModal.torrent.infoHash, deleteData)
+  const handleConfirmDelete = async (deleteData) => {
+    if (!deleteModal.torrent || isRemovingTorrent) return
+    setIsRemovingTorrent(true)
+    try {
+      const result = await removeTorrent(deleteModal.torrent.infoHash, deleteData)
+      if (result?.removed === false) {
+        throw new Error(result.removeError || 'Torrent was not found in the transfer list.')
+      }
+      if (deleteData && result?.filesDeleted === false) {
+        notify(`Torrent removed, but its files could not be deleted: ${result.fileDeleteError || 'Unknown error'}`, 'error')
+      } else {
+        notify('Torrent removed from transfers.', 'success')
+      }
+      setDeleteModal({ isOpen: false, torrent: null })
+    } catch (error) {
+      notify(`Could not remove torrent: ${error.message || 'Unknown error'}`, 'error')
+    } finally {
+      setIsRemovingTorrent(false)
     }
-    setDeleteModal({ isOpen: false, torrent: null })
   }
 
   console.log('[App] Rendering...', { activeTab, isAddModalOpen })
@@ -220,7 +256,8 @@ function App() {
               {activeTab === 'dashboard' ? 'Overview' :
                 activeTab === 'transfers' ? 'Active Transfers' :
                   activeTab === 'stream' ? 'Stream Video' :
-                    'Settings'}
+                    activeTab === 'search' ? 'Search Torrents' :
+                      'Settings'}
             </h2>
 
             <button
@@ -240,8 +277,8 @@ function App() {
                   <div className="absolute right-0 top-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
                     <svg width="100" height="100" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" /></svg>
                   </div>
-                  <span className="text-muted-foreground font-medium text-sm">Active Downloads</span>
-                  <span className="text-3xl font-bold text-foreground">{torrents.filter(t => !t.done).length}</span>
+                  <span className="text-muted-foreground font-medium text-sm">Downloading</span>
+                  <span className="text-3xl font-bold text-foreground">{torrents.filter(t => t.state === 'Downloading').length}</span>
                 </div>
                 <div className="glass-panel p-6 rounded-2xl flex flex-col justify-between h-32 relative overflow-hidden">
                   <div className="w-20 h-20 bg-blue-500/20 rounded-full blur-2xl absolute -right-4 -top-4" />
@@ -275,7 +312,7 @@ function App() {
                   onRemove={openDeleteModal}
                   onPause={pauseTorrent}
                   onResume={resumeTorrent}
-                  onReverify={reverify}
+                  onReverify={handleReverify}
                   openFolder={openFolder}
                   compactMode={appConfig.compactMode}
                   onToggleFile={toggleFileSelection}
@@ -298,7 +335,7 @@ function App() {
                 onRemove={openDeleteModal}
                 onPause={pauseTorrent}
                 onResume={resumeTorrent}
-                onReverify={reverify}
+                onReverify={handleReverify}
                 openFolder={openFolder}
                 compactMode={appConfig.compactMode}
                 onToggleFile={toggleFileSelection}
@@ -313,8 +350,20 @@ function App() {
           )}
 
           <div className={activeTab === 'stream' ? 'block animate-in slide-in-from-bottom-5 duration-500' : 'hidden'}>
-            <StreamView activeTorrents={torrents} />
+            <StreamView activeTorrents={torrents} streamRequest={streamRequest} />
           </div>
+
+          {activeTab === 'search' && (
+            <div className="animate-in slide-in-from-bottom-5 duration-500">
+              <SearchView
+                defaultPath={defaultPath}
+                onStreamMagnet={(magnet) => {
+                  setStreamRequest({ magnet, ts: Date.now() })
+                  setActiveTab('stream')
+                }}
+              />
+            </div>
+          )}
 
           {activeTab === 'settings' && (
             <Settings />
@@ -340,6 +389,7 @@ function App() {
           onClose={() => setDeleteModal({ ...deleteModal, isOpen: false })}
           onConfirm={handleConfirmDelete}
           torrentName={deleteModal.torrent?.name}
+          isBusy={isRemovingTorrent}
         />
       </Layout>
     </div>

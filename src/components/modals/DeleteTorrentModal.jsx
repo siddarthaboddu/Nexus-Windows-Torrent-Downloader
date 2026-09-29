@@ -1,7 +1,7 @@
 import React from 'react';
 import { X, Trash2, AlertTriangle } from 'lucide-react';
 
-const DeleteTorrentModal = ({ isOpen, onClose, onConfirm, torrentName }) => {
+const DeleteTorrentModal = ({ isOpen, onClose, onConfirm, torrentName, isBusy = false }) => {
     if (!isOpen) return null;
 
     return (
@@ -10,6 +10,8 @@ const DeleteTorrentModal = ({ isOpen, onClose, onConfirm, torrentName }) => {
 
                 <button
                     onClick={onClose}
+                    disabled={isBusy}
+                    aria-label="Close remove dialog"
                     className="absolute right-4 top-4 text-muted-foreground hover:text-foreground transition-colors"
                 >
                     <X size={20} />
@@ -28,22 +30,25 @@ const DeleteTorrentModal = ({ isOpen, onClose, onConfirm, torrentName }) => {
                 <div className="flex flex-col gap-3">
                     <button
                         onClick={() => onConfirm(false)}
-                        className="w-full py-3 px-4 bg-secondary hover:bg-secondary/80 text-foreground rounded-xl font-medium transition-colors border border-border flex items-center justify-center gap-2"
+                        disabled={isBusy}
+                        className="w-full py-3 px-4 bg-secondary hover:bg-secondary/80 text-foreground rounded-xl font-medium transition-colors border border-border flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-wait"
                     >
-                        Remove from list
+                        {isBusy ? 'Removing…' : 'Remove from list'}
                     </button>
 
                     <button
                         onClick={() => onConfirm(true)}
-                        className="w-full py-3 px-4 bg-destructive/10 hover:bg-destructive/20 text-destructive hover:text-destructive rounded-xl font-medium transition-colors border border-destructive/20 flex items-center justify-center gap-2 group"
+                        disabled={isBusy}
+                        className="w-full py-3 px-4 bg-destructive/10 hover:bg-destructive/20 text-destructive hover:text-destructive rounded-xl font-medium transition-colors border border-destructive/20 flex items-center justify-center gap-2 group disabled:opacity-50 disabled:cursor-wait"
                     >
                         <Trash2 size={18} className="group-hover:scale-110 transition-transform" />
-                        Remove with data
+                        {isBusy ? 'Removing…' : 'Remove with data'}
                     </button>
 
                     <button
                         onClick={onClose}
-                        className="mt-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                        disabled={isBusy}
+                        className="mt-2 text-sm text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
                     >
                         Cancel
                     </button>

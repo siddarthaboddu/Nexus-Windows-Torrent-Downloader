@@ -1,7 +1,25 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useTheme } from '../../contexts/ThemeProvider';
+import { useToast } from '../../contexts/ToastContext';
 import { Folder, Moon, Sun, Monitor, ArrowDown, Shield, RefreshCw, Bell, Volume2, Play, Upload, Timer, FolderSearch, Archive, Wifi } from 'lucide-react';
 import clsx from 'clsx';
+
+const SaveStatus = ({ status }) => {
+    if (!status) return null;
+    const labels = {
+        unsaved: 'Unsaved changes',
+        saving: 'Saving…',
+        saved: 'Saved',
+        error: 'Save failed'
+    };
+    const colors = {
+        unsaved: 'text-amber-400',
+        saving: 'text-muted-foreground',
+        saved: 'text-emerald-400',
+        error: 'text-rose-400'
+    };
+    return <span role="status" aria-live="polite" className={`text-xs ${colors[status]}`}>{labels[status]}</span>;
+};
 
 const Settings = () => {
     const [config, setConfig] = useState({
@@ -10,19 +28,19 @@ const Settings = () => {
     });
     const [isLoading, setIsLoading] = useState(true);
     const [portLoading, setPortLoading] = useState(false);
+    const [saveStatus, setSaveStatus] = useState({});
+    const savedConfigRef = useRef({});
+    const saveQueueRef = useRef(Promise.resolve());
 
     const { theme, setTheme } = useTheme();
+    const notify = useToast();
 
-    useEffect(() => {
-        loadConfig();
-    }, []);
-
-    const loadConfig = async () => {
+    const loadConfig = useCallback(async () => {
         try {
             const cfg = await window.ipcRenderer.invoke('get-config');
             const resolvedPath = await window.ipcRenderer.invoke('get-download-path');
 
-            setConfig({
+            const loadedConfig = {
                 downloadPath: cfg.downloadPath || resolvedPath,
                 // Theme is handled by useTheme now, but we keep other config
                 downloadLimit: cfg.downloadLimit,
@@ -42,13 +60,16 @@ const Settings = () => {
                 moveCompletedTo: cfg.moveCompletedTo || '',
                 lanSharing: !!cfg.lanSharing,
                 maxConns: cfg.maxConns || 1000
-            });
+            };
+            savedConfigRef.current = loadedConfig;
+            setConfig(loadedConfig);
         } catch (e) {
             console.error('Failed to load settings:', e);
+            notify(`Could not load settings: ${e.message || 'Unknown error'}`, 'error');
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [notify]);
 
     const handleSelectFolder = async () => {
         try {
@@ -58,6 +79,7 @@ const Settings = () => {
             }
         } catch (e) {
             console.error('Failed to select folder:', e);
+            notify(`Could not select download folder: ${e.message || 'Unknown error'}`, 'error');
         }
     };
 
@@ -69,6 +91,7 @@ const Settings = () => {
             }
         } catch (e) {
             console.error('Failed to select watch folder:', e);
+            notify(`Could not select watch folder: ${e.message || 'Unknown error'}`, 'error');
         }
     };
 
@@ -80,18 +103,55 @@ const Settings = () => {
             }
         } catch (e) {
             console.error('Failed to select completed folder:', e);
+            notify(`Could not select completed folder: ${e.message || 'Unknown error'}`, 'error');
         }
     };
 
-    const updateConfig = async (newValues) => {
-        // Optimistic update
-        const updated = { ...config, ...newValues };
-        setConfig(updated);
+    const editConfig = (newValues, section) => {
+        setConfig(current => ({ ...current, ...newValues }));
+        setSaveStatus(current => ({ ...current, [section]: 'unsaved' }));
+    };
 
+    useEffect(() => {
+        loadConfig();
+    }, [loadConfig]);
+
+    const updateConfig = async (newValues, { section = 'general', label = 'Settings', notifySuccess = false } = {}) => {
+        setConfig(current => ({ ...current, ...newValues }));
+        setSaveStatus(current => ({ ...current, [section]: 'saving' }));
+        const request = saveQueueRef.current.then(() => window.ipcRenderer.invoke('set-config', newValues));
+        saveQueueRef.current = request.catch(() => undefined);
         try {
-            await window.ipcRenderer.invoke('set-config', newValues);
-        } catch (e) {
-            console.error('Failed to save settings:', e);
+            const saved = await request;
+            savedConfigRef.current = saved && typeof saved === 'object'
+                ? saved
+                : { ...savedConfigRef.current, ...newValues };
+            setSaveStatus(current => ({ ...current, [section]: 'saved' }));
+            if (notifySuccess) notify(`${label} saved.`, 'success');
+            return true;
+        } catch (error) {
+            const persisted = savedConfigRef.current;
+            setConfig(current => {
+                const restored = { ...current };
+                for (const key of Object.keys(newValues)) {
+                    if (Object.prototype.hasOwnProperty.call(persisted, key)) restored[key] = persisted[key];
+                    else delete restored[key];
+                }
+                return restored;
+            });
+            setSaveStatus(current => ({ ...current, [section]: 'error' }));
+            console.error('Failed to save settings:', error);
+            notify(`Could not save ${label.toLowerCase()}: ${error.message || 'Unknown error'}`, 'error');
+            return false;
+        }
+    };
+
+    const runTestAction = async (channel, label) => {
+        try {
+            await window.ipcRenderer.invoke(channel);
+            notify(`${label} test sent.`, 'success');
+        } catch (error) {
+            notify(`Could not run ${label.toLowerCase()} test: ${error.message || 'Unknown error'}`, 'error');
         }
     };
 
@@ -101,6 +161,7 @@ const Settings = () => {
 
     return (
         <div className="space-y-8 animate-in slide-in-from-bottom-5 duration-500">
+            <div className="-mb-5 flex justify-end"><SaveStatus status={saveStatus.general} /></div>
             {/* Download Location */}
             <div className="glass-panel p-6 rounded-2xl space-y-4">
                 <div className="flex items-center gap-3 text-white mb-2">
@@ -255,6 +316,7 @@ const Settings = () => {
                     <h3 className="text-lg font-semibold">Network</h3>
                 </div>
                 <p className="text-sm text-muted-foreground">Manage connection and privacy settings.</p>
+                <div className="flex justify-end"><SaveStatus status={saveStatus.network} /></div>
 
                 <div className="space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -265,7 +327,7 @@ const Settings = () => {
                                     type="number"
                                     value={config.networkPort || ''}
                                     placeholder="e.g. 52621"
-                                    onChange={(e) => setConfig({ ...config, networkPort: parseInt(e.target.value) || 0 })}
+                                    onChange={(e) => editConfig({ networkPort: parseInt(e.target.value) || 0 }, 'network')}
                                     className="flex-1 bg-background/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:border-primary transition-colors"
                                 />
                                 <button
@@ -273,7 +335,9 @@ const Settings = () => {
                                         setPortLoading(true);
                                         try {
                                             const port = await window.ipcRenderer.invoke('get-random-port');
-                                            updateConfig({ networkPort: port }); // Save immediately
+                                            await updateConfig({ networkPort: port }, { section: 'network', label: 'Network settings', notifySuccess: true }); // Save immediately
+                                        } catch (error) {
+                                            notify(`Could not choose a network port: ${error.message || 'Unknown error'}`, 'error');
                                         } finally {
                                             setPortLoading(false);
                                         }
@@ -285,7 +349,7 @@ const Settings = () => {
                                     <RefreshCw size={20} className={portLoading ? "animate-spin" : ""} />
                                 </button>
                                 <button
-                                    onClick={() => updateConfig({ networkPort: config.networkPort })}
+                                    onClick={() => updateConfig({ networkPort: config.networkPort }, { section: 'network', label: 'Network settings', notifySuccess: true })}
                                     className="px-3 py-2 bg-primary hover:bg-primary/90 text-white font-medium rounded-lg transition-colors text-sm"
                                 >
                                     Apply
@@ -306,11 +370,11 @@ const Settings = () => {
                                     step="50"
                                     value={config.maxConns || 1000}
                                     placeholder="e.g. 1000"
-                                    onChange={(e) => setConfig({ ...config, maxConns: parseInt(e.target.value) || 0 })}
+                                    onChange={(e) => editConfig({ maxConns: parseInt(e.target.value) || 0 }, 'network')}
                                     className="flex-1 bg-background/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:border-primary transition-colors"
                                 />
                                 <button
-                                    onClick={() => updateConfig({ maxConns: config.maxConns || 1000 })}
+                                    onClick={() => updateConfig({ maxConns: config.maxConns || 1000 }, { section: 'network', label: 'Network settings', notifySuccess: true })}
                                     className="px-3 py-2 bg-primary hover:bg-primary/90 text-white font-medium rounded-lg transition-colors text-sm"
                                 >
                                     Apply
@@ -356,7 +420,7 @@ const Settings = () => {
                         </div>
                         <div className="flex items-center gap-3">
                             <button
-                                onClick={() => window.ipcRenderer.invoke('test-notification')}
+                                onClick={() => runTestAction('test-notification', 'Notification')}
                                 className="p-2 bg-secondary hover:bg-secondary/80 rounded-full text-foreground transition-colors"
                                 title="Test Notification"
                             >
@@ -381,7 +445,7 @@ const Settings = () => {
                         </div>
                         <div className="flex items-center gap-3">
                             <button
-                                onClick={() => window.ipcRenderer.invoke('play-sound')}
+                                onClick={() => runTestAction('play-sound', 'Sound')}
                                 className="p-2 bg-secondary hover:bg-secondary/80 rounded-full text-foreground transition-colors"
                                 title="Test Sound"
                             >
@@ -457,7 +521,7 @@ const Settings = () => {
                             value={config.downloadLimit > 0 ? config.downloadLimit / 1024 : ''}
                             onChange={(e) => {
                                 const val = e.target.value;
-                                setConfig({ ...config, downloadLimit: val === '' ? 0 : Math.max(0, Number(val)) * 1024 });
+                                editConfig({ downloadLimit: val === '' ? 0 : Math.max(0, Number(val)) * 1024 }, 'limits');
                             }}
                             className="w-full bg-secondary/50 border border-border/50 rounded-lg px-4 py-2 text-foreground focus:outline-none focus:border-primary transition-colors"
                         />
@@ -473,16 +537,17 @@ const Settings = () => {
                             value={config.uploadLimit > 0 ? config.uploadLimit / 1024 : ''}
                             onChange={(e) => {
                                 const val = e.target.value;
-                                setConfig({ ...config, uploadLimit: val === '' ? 0 : Math.max(0, Number(val)) * 1024 });
+                                editConfig({ uploadLimit: val === '' ? 0 : Math.max(0, Number(val)) * 1024 }, 'limits');
                             }}
                             className="w-full bg-secondary/50 border border-border/50 rounded-lg px-4 py-2 text-foreground focus:outline-none focus:border-primary transition-colors"
                         />
                     </div>
                 </div>
 
-                <div className="flex justify-end pt-2">
+                <div className="flex items-center justify-end gap-3 pt-2">
+                    <SaveStatus status={saveStatus.limits} />
                     <button
-                        onClick={() => updateConfig({ downloadLimit: config.downloadLimit, uploadLimit: config.uploadLimit })}
+                        onClick={() => updateConfig({ downloadLimit: config.downloadLimit, uploadLimit: config.uploadLimit }, { section: 'limits', label: 'Bandwidth limits', notifySuccess: true })}
                         className="px-6 py-2 bg-primary hover:bg-primary/90 text-white font-medium rounded-lg transition-colors shadow-lg shadow-blue-500/20"
                     >
                         Save Limits
@@ -504,7 +569,7 @@ const Settings = () => {
                         <p className="text-xs text-muted-foreground">Apply different limits during a daily window (e.g. capped daytime, unlimited overnight).</p>
                     </div>
                     <div
-                        onClick={() => updateConfig({ speedSchedule: { ...(config.speedSchedule || {}), enabled: !(config.speedSchedule?.enabled) } })}
+                        onClick={() => updateConfig({ speedSchedule: { ...(config.speedSchedule || {}), enabled: !(config.speedSchedule?.enabled) } }, { section: 'schedule', label: 'Speed schedule' })}
                         className={clsx("w-12 h-6 rounded-full p-1 cursor-pointer transition-colors relative", config.speedSchedule?.enabled ? "bg-primary" : "bg-secondary")}
                     >
                         <div className={clsx("w-4 h-4 rounded-full bg-white shadow-sm transition-transform", config.speedSchedule?.enabled ? "translate-x-6" : "translate-x-0")} />
@@ -518,7 +583,7 @@ const Settings = () => {
                             <input
                                 type="time"
                                 value={config.speedSchedule?.start || '22:00'}
-                                onChange={(e) => setConfig({ ...config, speedSchedule: { ...config.speedSchedule, start: e.target.value } })}
+                                onChange={(e) => editConfig({ speedSchedule: { ...config.speedSchedule, start: e.target.value } }, 'schedule')}
                                 className="w-full bg-secondary/50 border border-border/50 rounded-lg px-3 py-2 text-foreground focus:outline-none focus:border-primary transition-colors"
                             />
                         </div>
@@ -527,7 +592,7 @@ const Settings = () => {
                             <input
                                 type="time"
                                 value={config.speedSchedule?.end || '08:00'}
-                                onChange={(e) => setConfig({ ...config, speedSchedule: { ...config.speedSchedule, end: e.target.value } })}
+                                onChange={(e) => editConfig({ speedSchedule: { ...config.speedSchedule, end: e.target.value } }, 'schedule')}
                                 className="w-full bg-secondary/50 border border-border/50 rounded-lg px-3 py-2 text-foreground focus:outline-none focus:border-primary transition-colors"
                             />
                         </div>
@@ -538,7 +603,7 @@ const Settings = () => {
                                 min="0"
                                 placeholder="0 = Unlimited"
                                 value={config.speedSchedule?.dlKB || ''}
-                                onChange={(e) => setConfig({ ...config, speedSchedule: { ...config.speedSchedule, dlKB: Math.max(0, Number(e.target.value)) || 0 } })}
+                                onChange={(e) => editConfig({ speedSchedule: { ...config.speedSchedule, dlKB: Math.max(0, Number(e.target.value)) || 0 } }, 'schedule')}
                                 className="w-full bg-secondary/50 border border-border/50 rounded-lg px-3 py-2 text-foreground focus:outline-none focus:border-primary transition-colors"
                             />
                         </div>
@@ -549,7 +614,7 @@ const Settings = () => {
                                 min="0"
                                 placeholder="0 = Unlimited"
                                 value={config.speedSchedule?.ulKB || ''}
-                                onChange={(e) => setConfig({ ...config, speedSchedule: { ...config.speedSchedule, ulKB: Math.max(0, Number(e.target.value)) || 0 } })}
+                                onChange={(e) => editConfig({ speedSchedule: { ...config.speedSchedule, ulKB: Math.max(0, Number(e.target.value)) || 0 } }, 'schedule')}
                                 className="w-full bg-secondary/50 border border-border/50 rounded-lg px-3 py-2 text-foreground focus:outline-none focus:border-primary transition-colors"
                             />
                         </div>
@@ -557,9 +622,10 @@ const Settings = () => {
                 )}
 
                 {config.speedSchedule?.enabled && (
-                    <div className="flex justify-end pt-2">
+                    <div className="flex items-center justify-end gap-3 pt-2">
+                        <SaveStatus status={saveStatus.schedule} />
                         <button
-                            onClick={() => updateConfig({ speedSchedule: config.speedSchedule })}
+                            onClick={() => updateConfig({ speedSchedule: config.speedSchedule }, { section: 'schedule', label: 'Speed schedule', notifySuccess: true })}
                             className="px-6 py-2 bg-primary hover:bg-primary/90 text-white font-medium rounded-lg transition-colors shadow-lg shadow-blue-500/20"
                         >
                             Save Schedule
@@ -591,7 +657,7 @@ const Settings = () => {
                             value={config.seedRatioLimit > 0 ? config.seedRatioLimit : ''}
                             onChange={(e) => {
                                 const val = e.target.value;
-                                setConfig({ ...config, seedRatioLimit: val === '' ? 0 : Math.max(0, Number(val)) });
+                                editConfig({ seedRatioLimit: val === '' ? 0 : Math.max(0, Number(val)) }, 'goals');
                             }}
                             className="w-full bg-secondary/50 border border-border/50 rounded-lg px-4 py-2 text-foreground focus:outline-none focus:border-primary transition-colors"
                         />
@@ -607,16 +673,17 @@ const Settings = () => {
                             value={config.seedTimeLimitMin > 0 ? config.seedTimeLimitMin : ''}
                             onChange={(e) => {
                                 const val = e.target.value;
-                                setConfig({ ...config, seedTimeLimitMin: val === '' ? 0 : Math.max(0, Math.round(Number(val))) });
+                                editConfig({ seedTimeLimitMin: val === '' ? 0 : Math.max(0, Math.round(Number(val))) }, 'goals');
                             }}
                             className="w-full bg-secondary/50 border border-border/50 rounded-lg px-4 py-2 text-foreground focus:outline-none focus:border-primary transition-colors"
                         />
                     </div>
                 </div>
 
-                <div className="flex justify-end pt-2">
+                <div className="flex items-center justify-end gap-3 pt-2">
+                    <SaveStatus status={saveStatus.goals} />
                     <button
-                        onClick={() => updateConfig({ seedRatioLimit: Number(config.seedRatioLimit) || 0, seedTimeLimitMin: Number(config.seedTimeLimitMin) || 0 })}
+                        onClick={() => updateConfig({ seedRatioLimit: Number(config.seedRatioLimit) || 0, seedTimeLimitMin: Number(config.seedTimeLimitMin) || 0 }, { section: 'goals', label: 'Seeding goals', notifySuccess: true })}
                         className="px-6 py-2 bg-primary hover:bg-primary/90 text-white font-medium rounded-lg transition-colors shadow-lg shadow-blue-500/20"
                     >
                         Save Goals

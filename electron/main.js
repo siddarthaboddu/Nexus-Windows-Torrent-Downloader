@@ -7,6 +7,8 @@ import fsSync from 'node:fs'
 import checkDiskSpace from 'check-disk-space'
 import { resolveWithinRoot } from './utils/safePath.js'
 import { StreamManager } from './utils/StreamManager.js'
+import { scrapeSwarm } from './utils/trackerScrape.js'
+import { classifySwarm } from './utils/searchSort.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -58,8 +60,8 @@ async function saveLastDownloadPath(downloadPath) {
   }
 }
 
-// Open trackers injected as client defaults so every torrent — user magnets
-// and .torrent files — discovers more peers without rewriting
+// Open trackers injected as client defaults so every torrent — user magnets,
+// .torrent files, and search results — discovers more peers without rewriting
 // the magnet itself (WebTorrent merges client.tracker.announce automatically).
 const OPEN_TRACKERS = [
   'udp://tracker.opentrackr.org:1337/announce',
@@ -361,7 +363,6 @@ async function addTorrentBySource(torrentId, downloadDir) {
         }
       }
 
-      // Add to WebTorrent
       // Add to WebTorrent.
       // strategy is passed here (not left to WebTorrent's default) because the
       // default is 'sequential', which downloads strictly front-to-back. That
@@ -687,6 +688,14 @@ function setupIpcHandlers() {
 
     if (canceled || filePaths.length === 0) return null
     return filePaths[0]
+  })
+
+  ipcMain.handle('get-free-space', async (event, requestedPath) => {
+    const targetPath = typeof requestedPath === 'string' && requestedPath.trim()
+      ? path.resolve(requestedPath)
+      : await getLastDownloadPath()
+    const { free, size } = await checkDiskSpace(targetPath)
+    return { free, size }
   })
 
   ipcMain.handle('add-torrent', async (event, torrentId, destinationPath) => {
@@ -1263,13 +1272,15 @@ function setupIpcHandlers() {
       if (active) t = { name: active.name, path: active.path }
     }
 
-    if (client) {
-      // Await removal so managed-state and disk work cannot race it
+    if (client && client.get(targetHash)) {
+      // WebTorrent's remove() is async. Skip it for paused torrents, which are
+      // intentionally absent from the live client, and report actual failures.
       try {
-        await new Promise((res) => {
-          try { client.remove(targetHash, () => res()) } catch { res() }
-        })
-      } catch (e) { }
+        await client.remove(targetHash)
+      } catch (e) {
+        console.error('Failed to stop torrent before removal:', e)
+        return { removed: false, removeError: e.message || 'Could not stop the active torrent.' }
+      }
     }
 
     // Remove from managed state
@@ -1277,24 +1288,32 @@ function setupIpcHandlers() {
     managedFilesCache.delete(targetHash)
     await saveTorrentsState()
 
-    // Delete files if requested
-    if (deleteData && t && t.path && t.name) {
-      try {
-        // Standard WebTorrent behavior:
-        // If multi-file: path/name/
-        // If single-file: path/name
-        // t.path stored in managed state is the download destination directory.
-        // Containment: never delete outside the download directory, even for
-        // hostile torrent names.
-        const fullPath = resolveWithinRoot(t.path, t.name)
-        if (fullPath && path.resolve(fullPath) !== path.resolve(t.path)) {
-          await fs.rm(fullPath, { recursive: true, force: true })
+    // Delete files if requested, and report partial failures to the renderer.
+    let filesDeleted = null
+    let fileDeleteError = null
+    if (deleteData) {
+      filesDeleted = false
+      if (!t?.path || !t?.name) {
+        fileDeleteError = 'The torrent data path could not be determined.'
+      } else {
+        try {
+          // t.path is the destination directory. Containment prevents hostile
+          // torrent names from deleting anything outside that directory.
+          const fullPath = resolveWithinRoot(t.path, t.name)
+          if (!fullPath || path.resolve(fullPath) === path.resolve(t.path)) {
+            fileDeleteError = 'The torrent data path failed the safety check.'
+          } else {
+            await fs.rm(fullPath, { recursive: true, force: true })
+            filesDeleted = true
+          }
+        } catch (e) {
+          console.error('Failed to delete files:', e)
+          fileDeleteError = e.message || 'Could not delete the downloaded files.'
         }
-      } catch (e) {
-        console.error('Failed to delete files:', e)
-        // Optional: send error back to renderer or log
       }
     }
+
+    return { removed: Boolean(t), filesDeleted, fileDeleteError }
   })
 
   ipcMain.handle('pause-torrent', (event, infoHash) => {
@@ -1453,40 +1472,34 @@ function setupIpcHandlers() {
     }).show()
   })
 
-  ipcMain.handle('reverify-torrent', (event, infoHash) => {
-    if (!client) return
+  ipcMain.handle('reverify-torrent', async (event, infoHash) => {
+    if (!client) return { started: false, reason: 'engine-unavailable' }
 
     const targetHash = (infoHash || '').toLowerCase()
     const t = managedTorrents.find(t => (t.infoHash || '').toLowerCase() === targetHash)
-    if (t) {
-      // Double-invocation guard: a re-check is already running
-      if (pendingReverify.has(targetHash)) return
-      pendingReverify.add(targetHash)
-      console.log(`[Reverify] Force re-checking ${t.name}...`)
+    if (!t) return { started: false, reason: 'not-found' }
 
-      // Remove from active client first (keeping data)
-      const active = client.get(targetHash)
-      if (active) {
-        client.remove(targetHash, () => {
-          // Once removed, immediately re-add to force hashing
-          // Ensure we set paused=false
-          t.paused = false
-          client.add(t.magnetURI, { path: t.path, strategy: t.strategy || 'rarest' }, (torrent) => {
-            console.log(`[Reverify] Started re-check for ${torrent.name}`)
-            setupTorrentEventListeners(torrent)
-            pendingReverify.delete(targetHash)
-          })
-          saveTorrentsState()
-        })
-      } else {
-        // If it was paused, just resume it (WebTorrent verifies on add anyway)
-        t.paused = false
-        client.add(t.magnetURI, { path: t.path }, (torrent) => {
-          console.log(`[Reverify] Started re-check for ${torrent.name}`)
-          setupTorrentEventListeners(torrent)
-        })
-        saveTorrentsState()
-      }
+    // Double-invocation guard: a re-check is already running.
+    if (pendingReverify.has(targetHash)) return { started: false, alreadyRunning: true }
+    pendingReverify.add(targetHash)
+    console.log(`[Reverify] Force re-checking ${t.name}...`)
+
+    try {
+      // WebTorrent remove() returns a promise. Await it before re-adding to
+      // avoid a same-info-hash collision. Paused torrents are already absent.
+      if (client.get(targetHash)) await client.remove(targetHash)
+      t.paused = false
+      client.add(t.magnetURI, { path: t.path, strategy: t.strategy || 'rarest' }, (torrent) => {
+        console.log(`[Reverify] Started re-check for ${torrent.name}`)
+        setupTorrentEventListeners(torrent)
+        pendingReverify.delete(targetHash)
+      })
+      saveTorrentsState()
+      return { started: true }
+    } catch (e) {
+      pendingReverify.delete(targetHash)
+      console.error(`[Reverify] Failed to queue ${t.name}:`, e)
+      return { started: false, reason: e.message || 'recheck-failed' }
     }
   })
 
@@ -1633,6 +1646,139 @@ function setupIpcHandlers() {
         resolve({ success: true, infoHash: normHash })
       })
     })
+  })
+
+  // --- Built-in Torrent Search (public sources, rendered in SearchView) ---
+  const PUBLIC_TRACKERS = OPEN_TRACKERS
+
+  function buildSearchMagnet(infoHash, name) {
+    const tr = PUBLIC_TRACKERS.map(t => `&tr=${encodeURIComponent(t)}`).join('')
+    return `magnet:?xt=urn:btih:${infoHash}&dn=${encodeURIComponent(name || infoHash)}${tr}`
+  }
+
+  function parseSizeToBytes(str) {
+    const m = String(str || '').trim().match(/^([\d.]+)\s*([KMGT]i?B|B)$/i)
+    if (!m) return 0
+    const units = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3, TB: 1024 ** 4 }
+    const unit = m[2].toUpperCase().replace('IB', 'B')
+    return Math.round(parseFloat(m[1]) * (units[unit] || 0))
+  }
+
+  async function fetchJson(url, timeoutMs = 15000) {
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs)
+    try {
+      const res = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': 'NexusTorrent/1.0' } })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return await res.json()
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  ipcMain.handle('search-torrents', async (event, { query, provider }) => {
+    const q = String(query || '').trim()
+    if (q.length < 2) throw new Error('Enter at least 2 characters to search')
+    const prov = provider === 'yts' ? 'yts' : 'apibay'
+
+    try {
+      if (prov === 'yts') {
+        // yts.mx has been unreliable: the apex domain no longer resolves, so try
+        // its mirrors in order and use the first one that actually answers.
+        const path = `/api/v2/list_movies.json?query_term=${encodeURIComponent(q)}&limit=20&sort_by=like_count&order_by=desc`
+        const mirrors = ['https://yts.mx', 'https://yts.lt', 'https://yts.rs', 'https://yts.am']
+        let data = null
+        let lastErr = null
+        for (const base of mirrors) {
+          try {
+            data = await fetchJson(base + path, 12000)
+            if (Array.isArray(data?.data?.movies)) break
+            data = null
+          } catch (err) {
+            lastErr = err
+            if (err.name === 'AbortError') continue
+          }
+        }
+        if (!data) {
+          throw new Error(
+            `Movie search is unavailable right now. YTS could not be reached${lastErr ? ` (${lastErr.message})` : ''}. Try the General search instead.`
+          )
+        }
+        const movies = data?.data?.movies || []
+        const out = []
+        movies.forEach(m => {
+          (m.torrents || []).forEach(t => {
+            if (!t.hash) return
+            const name = `${m.title_english || m.title} (${m.year}) [${t.quality}]`
+            out.push({
+              provider: 'yts',
+              name,
+              size: parseSizeToBytes(t.size),
+              sizeStr: t.size || '',
+              seeders: t.seeds || 0,
+              leechers: t.peers || 0,
+              infoHash: String(t.hash).toLowerCase(),
+              magnet: buildSearchMagnet(t.hash, name)
+            })
+          })
+        })
+
+        // YTS counts are also a cached snapshot; scrape for the real swarm.
+        const ytsLive = await scrapeSwarm(PUBLIC_TRACKERS, out.map(r => r.infoHash), { timeout: 4000 })
+        out.forEach(row => {
+          const counts = ytsLive.get(row.infoHash)
+          if (counts) {
+            row.seeders = counts.seeders
+            row.leechers = counts.leechers
+            row.completed = counts.completed
+            row.isLive = true
+          } else {
+            row.isLive = false
+          }
+          row.health = classifySwarm(row, row.isLive)
+        })
+        return out
+      }
+
+      const data = await fetchJson(`https://apibay.org/q.php?q=${encodeURIComponent(q)}`)
+      if (!Array.isArray(data)) return []
+      const rows = data.slice(0, 50).map(r => {
+        const name = r.name || 'Unknown'
+        const size = Number(r.size) || 0
+        return {
+          provider: 'apibay',
+          name,
+          size,
+          sizeStr: formatBytes(size),
+          seeders: Number(r.seeders) || 0,
+          leechers: Number(r.leechers) || 0,
+          infoHash: String(r.info_hash || '').toLowerCase(),
+          magnet: buildSearchMagnet(r.info_hash, name)
+        }
+      })
+
+      // Apibay's seeders/leechers are a cached snapshot that can be years old, so
+      // replace them with real counts scraped from the trackers. Rows that no
+      // tracker knows about keep the cached numbers but are flagged `isLive:false`
+      // so the UI can label them honestly instead of passing them off as current.
+      const live = await scrapeSwarm(PUBLIC_TRACKERS, rows.map(r => r.infoHash), { timeout: 4000 })
+      rows.forEach(row => {
+        const counts = live.get(row.infoHash)
+        if (counts) {
+          row.seeders = counts.seeders
+          row.leechers = counts.leechers
+          row.completed = counts.completed
+          row.isLive = true
+        } else {
+          row.isLive = false
+        }
+        row.health = classifySwarm(row, row.isLive)
+      })
+      return rows
+    } catch (e) {
+      if (e.name === 'AbortError') throw new Error('Search timed out. Check your connection and retry.')
+      throw new Error(`Search failed: ${e.message}`)
+    }
   })
 
   ipcMain.handle('get-lan-ip', async () => {

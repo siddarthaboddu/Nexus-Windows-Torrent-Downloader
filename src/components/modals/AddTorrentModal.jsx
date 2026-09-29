@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Magnet, Upload, Folder, ArrowRight, ArrowLeft, Users, Activity } from 'lucide-react';
+import { useToast } from '../../contexts/ToastContext'
 
 const formatBytes = (bytes) => {
     if (!+bytes) return '0 B';
@@ -10,12 +11,14 @@ const formatBytes = (bytes) => {
 };
 
 const AddTorrentModal = ({ isOpen, onClose, onAdd, defaultPath, initialMagnet, initialFile }) => {
+    const notify = useToast()
     const [step, setStep] = useState((initialMagnet || initialFile) ? 2 : 1);
     const [magnet, setMagnet] = useState(initialMagnet || '');
     const [filePath, setFilePath] = useState(initialFile || null);
     const [destination, setDestination] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [health, setHealth] = useState(null); // { loading } | { info } | { error }
+    const [diskSpace, setDiskSpace] = useState(null);
     const fileInputRef = useRef(null);
     const selectFolder = async () => window.ipcRenderer ? window.ipcRenderer.invoke('select-folder') : null;
 
@@ -63,6 +66,25 @@ const AddTorrentModal = ({ isOpen, onClose, onAdd, defaultPath, initialMagnet, i
         return () => { cancelled = true; };
     }, [isOpen, step, magnet, filePath]);
 
+    useEffect(() => {
+        if (!isOpen || step !== 2 || !effectiveDestination) {
+            setDiskSpace(null);
+            return undefined;
+        }
+        let cancelled = false;
+        setDiskSpace({ loading: true });
+        (async () => {
+            try {
+                if (!window.ipcRenderer) throw new Error('IPC unavailable');
+                const space = await window.ipcRenderer.invoke('get-free-space', effectiveDestination);
+                if (!cancelled) setDiskSpace({ loading: false, ...space });
+            } catch (error) {
+                if (!cancelled) setDiskSpace({ loading: false, error: error.message || 'Could not read free space' });
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [isOpen, step, effectiveDestination]);
+
     if (!isOpen) return null;
 
     const resetState = () => {
@@ -72,6 +94,7 @@ const AddTorrentModal = ({ isOpen, onClose, onAdd, defaultPath, initialMagnet, i
         setDestination('');
         setIsLoading(false);
         setHealth(null);
+        setDiskSpace(null);
     };
 
     const handleClose = () => {
@@ -98,6 +121,7 @@ const AddTorrentModal = ({ isOpen, onClose, onAdd, defaultPath, initialMagnet, i
             if (folder) setDestination(folder);
         } catch (error) {
             console.error('Failed to select folder:', error);
+            notify(`Could not select download folder: ${error.message || 'Unknown error'}`, 'error')
         }
     };
 
@@ -117,11 +141,12 @@ const AddTorrentModal = ({ isOpen, onClose, onAdd, defaultPath, initialMagnet, i
                 }
             }
 
-            await onAdd(payload, effectiveDestination);
+            const result = await onAdd(payload, effectiveDestination);
+            notify(result?.name ? `Added “${result.name}” to transfers.` : 'Torrent added to transfers.', 'success')
             handleClose();
         } catch (e) {
             console.error(e);
-            alert('Failed to add torrent: ' + e.message);
+            notify(`Could not add torrent: ${e.message || 'Unknown error'}`, 'error')
             setIsLoading(false);
         }
     };
@@ -265,6 +290,15 @@ const AddTorrentModal = ({ isOpen, onClose, onAdd, defaultPath, initialMagnet, i
                                         >
                                             Browse
                                         </button>
+                                    </div>
+                                    <div className="mt-2 min-h-5 text-xs" aria-live="polite">
+                                        {diskSpace?.loading && <p className="text-muted-foreground">Checking available disk space…</p>}
+                                        {diskSpace?.error && <p className="text-muted-foreground">Free space unavailable: {diskSpace.error}</p>}
+                                        {diskSpace && !diskSpace.loading && !diskSpace.error && (
+                                            health?.info?.length > diskSpace.free
+                                                ? <p className="text-amber-400">Only {formatBytes(diskSpace.free)} free; this torrent needs {formatBytes(health.info.length)}.</p>
+                                                : <p className="text-muted-foreground">{formatBytes(diskSpace.free)} free{diskSpace.size ? ` of ${formatBytes(diskSpace.size)}` : ''}{health?.info?.length ? ` • Torrent size ${formatBytes(health.info.length)}` : ''}</p>
+                                        )}
                                     </div>
                                 </div>
 
