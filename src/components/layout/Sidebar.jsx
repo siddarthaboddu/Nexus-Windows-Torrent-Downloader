@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { useTheme } from '../../contexts/ThemeProvider';
 import { LayoutDashboard, ArrowDownUp, Film, Settings, Activity, Sun, Moon, Search } from 'lucide-react';
 import clsx from 'clsx';
+import { formatSpeed } from '../../utils/format';
 
 const NavItem = ({ icon: Icon, label, active, onClick }) => (
     <button
@@ -18,14 +19,6 @@ const NavItem = ({ icon: Icon, label, active, onClick }) => (
         {active && <div className="ml-auto w-1 h-1 bg-primary rounded-full shadow-[0_0_10px_currentColor]" />}
     </button>
 );
-
-const formatBytes = (bytes) => {
-    if (bytes === 0) return '0 KB/s';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}/s`;
-};
 
 const Sidebar = ({ activeTab, setActiveTab, stats = { downloadSpeed: 0, uploadSpeed: 0 }, config = {} }) => {
     const { theme, setTheme } = useTheme();
@@ -123,16 +116,16 @@ const Sidebar = ({ activeTab, setActiveTab, stats = { downloadSpeed: 0, uploadSp
             <div className="p-4 rounded-xl bg-card/40 border border-border backdrop-blur-sm">
                 <div className="flex justify-between items-center mb-2">
                     <span className="text-xs text-muted-foreground">Down</span>
-                    <span className="text-xs font-mono text-emerald-400">{formatBytes(stats.downloadSpeed)}</span>
+                    <span className="text-xs font-mono text-emerald-400">{formatSpeed(stats.downloadSpeed)}</span>
                 </div>
-                <div className="w-full h-1 bg-secondary rounded-full mb-3 overflow-hidden" title={`Limit/Peak: ${formatBytes(maxDown)}`}>
+                <div className="w-full h-1 bg-secondary rounded-full mb-3 overflow-hidden" title={`Limit/Peak: ${formatSpeed(maxDown)}`}>
                     <div className="h-full bg-emerald-500 transition-all duration-500" style={{ width: `${downPercent}%` }} />
                 </div>
                 <div className="flex justify-between items-center mb-2">
                     <span className="text-xs text-muted-foreground">Up</span>
-                    <span className="text-xs font-mono text-blue-400">{formatBytes(stats.uploadSpeed)}</span>
+                    <span className="text-xs font-mono text-blue-400">{formatSpeed(stats.uploadSpeed)}</span>
                 </div>
-                <div className="w-full h-1 bg-secondary rounded-full overflow-hidden" title={`Limit/Peak: ${formatBytes(maxUp)}`}>
+                <div className="w-full h-1 bg-secondary rounded-full overflow-hidden" title={`Limit/Peak: ${formatSpeed(maxUp)}`}>
                     <div className="h-full bg-blue-500 transition-all duration-500" style={{ width: `${upPercent}%` }} />
                 </div>
             </div>

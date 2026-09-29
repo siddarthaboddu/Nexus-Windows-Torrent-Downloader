@@ -2,15 +2,8 @@ import React, { useState, useMemo } from 'react'
 import { Search, Download, Play, Users, Loader2, AlertTriangle, Film, Globe, ArrowUpDown, Radio } from 'lucide-react'
 import { useToast } from '../../contexts/ToastContext'
 import { sortResults, SORT_KEYS } from '../../../electron/utils/searchSort.js'
+import { formatBytes } from '../../utils/format'
 import clsx from 'clsx'
-
-const formatBytes = (bytes) => {
-  if (!+bytes) return null
-  const k = 1024
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB']
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`
-}
 
 const SORT_LABELS = { seeders: 'Seeders', leechers: 'Leechers', size: 'Size', name: 'Name' }
 
@@ -194,7 +187,9 @@ export default function SearchView({ onStreamMagnet, defaultPath }) {
                       <Users size={12} /> {row.seeders} seeds
                     </span>
                     <span title={row.isLive ? 'Live counts' : 'Cached — unverified'}>{row.leechers} leechers</span>
-                    <span>{row.sizeStr || formatBytes(row.size) || 'Unknown size'}</span>
+                    {/* formatBytes returns '0 B' for a missing size, so test the raw
+                        value to keep showing "Unknown size" for unknown payloads. */}
+                    <span>{row.sizeStr || (row.size ? formatBytes(row.size, 1) : null) || 'Unknown size'}</span>
                     {row.completed > 0 && (
                       <span title="Completed downloads reported by the tracker">{row.completed} completed</span>
                     )}

@@ -1,14 +1,23 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
 import Layout from './components/layout/Layout'
 import TorrentList from './components/dashboard/TorrentList'
-import Settings from './components/dashboard/Settings'
 import AddTorrentModal from './components/modals/AddTorrentModal'
 import DeleteTorrentModal from './components/modals/DeleteTorrentModal'
 import StreamView from './components/streaming/StreamView'
-import SearchView from './components/search/SearchView'
 import { useTorrents } from './hooks/useTorrents'
 import { useToast } from './contexts/ToastContext'
 import { Plus } from 'lucide-react'
+
+// Settings and Search are only reachable from their own tab, so neither is
+// needed for first paint. Splitting them keeps them out of the initial bundle
+// and out of the startup parse cost.
+const Settings = lazy(() => import('./components/dashboard/Settings'))
+const SearchView = lazy(() => import('./components/search/SearchView'))
+
+// Shown while a lazily-loaded tab resolves.
+const TabFallback = () => (
+  <div className="flex items-center justify-center py-20 text-sm text-muted-foreground">Loading…</div>
+)
 
 function App() {
   const notify = useToast()
@@ -353,6 +362,7 @@ function App() {
             <StreamView activeTorrents={torrents} streamRequest={streamRequest} />
           </div>
 
+          <Suspense fallback={<TabFallback />}>
           {activeTab === 'search' && (
             <div className="animate-in slide-in-from-bottom-5 duration-500">
               <SearchView
@@ -368,6 +378,7 @@ function App() {
           {activeTab === 'settings' && (
             <Settings />
           )}
+          </Suspense>
         </div>
 
         <AddTorrentModal

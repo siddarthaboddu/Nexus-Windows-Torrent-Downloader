@@ -1,31 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import SpeedChart from './SpeedChart';
+import { formatBytes, formatEta } from '../../utils/format';
 import { Share2, HardDrive, Clock, Activity, File, Folder, FolderOpen, ChevronRight, ChevronDown, ArrowUp, ArrowDown, Key, Check, ExternalLink, Copy, X } from 'lucide-react';
 import clsx from 'clsx';
 
-// Helper to format time remaining (seconds)
-function formatTime(seconds) {
-    if (!seconds || seconds === Infinity || isNaN(seconds)) return '--';
-
-    const d = Math.floor(seconds / (3600 * 24));
-    const h = Math.floor((seconds % (3600 * 24)) / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = Math.floor(seconds % 60);
-
-    if (d > 0) return `${d}d ${h}h ${m}m`;
-    if (h > 0) return `${h}h ${m}m`;
-    if (m > 0) return `${m}m ${s}s`;
-    return `${s}s`;
-}
-
-const formatBytes = (bytes, decimals = 2) => {
-    if (!+bytes) return '0 B';
-    const k = 1024;
-    const dm = decimals < 0 ? 0 : decimals;
-    const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
-}
+// formatTime / formatBytes now live in ../../utils/format (shared, unit-tested).
 
 const buildFileTree = (files) => {
     const root = {};
@@ -365,9 +344,9 @@ const TorrentDetails = ({ torrent, onToggleFile, onOpenFile, onOpenFileFolder, o
     // Sample download & upload speed history periodically.
     // Only while the Overview tab is showing the chart: the interval was
     // previously unconditional, so browsing the Files tab kept both a timer
-    // and a recharts ResponsiveContainer (which re-measures its parent on
-    // every render) alive for nothing. Sampling a hidden chart is invisible
-    // to the user, so history just resumes when the tab comes back.
+    // and a mounted chart (which re-measures its parent on every render)
+    // alive for nothing. Sampling a hidden chart is invisible to the user, so
+    // history just resumes when the tab comes back.
     const speedRef = useRef({ dl: torrent.downloadSpeed, ul: torrent.uploadSpeed });
     useEffect(() => {
         speedRef.current = { dl: torrent.downloadSpeed, ul: torrent.uploadSpeed };
@@ -430,36 +409,7 @@ const TorrentDetails = ({ torrent, onToggleFile, onOpenFile, onOpenFileFolder, o
                             </div>
                         </div>
                         <div className="flex-1 min-h-0">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <AreaChart data={speedHistory} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
-                                    <defs>
-                                        <linearGradient id="colorDownload" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
-                                            <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                                        </linearGradient>
-                                        <linearGradient id="colorUpload" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
-                                            <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
-                                        </linearGradient>
-                                    </defs>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--muted-foreground))" strokeOpacity={0.1} vertical={false} />
-                                    <XAxis dataKey="time" hide />
-                                    <YAxis stroke="hsl(var(--muted-foreground))" fontSize={10} tickFormatter={(val) => `${val.toFixed(1)}`} domain={[0, 'dataMax + 0.5']} />
-                                    <Tooltip
-                                        contentStyle={{
-                                            backgroundColor: 'hsl(var(--popover))',
-                                            borderColor: 'hsl(var(--border))',
-                                            color: 'hsl(var(--popover-foreground))',
-                                            borderRadius: '0.5rem'
-                                        }}
-                                        itemStyle={{ color: 'hsl(var(--foreground))' }}
-                                        labelStyle={{ display: 'none' }}
-                                        formatter={(val, name) => [`${Number(val).toFixed(2)} MB/s`, name === 'download' ? 'Download' : 'Upload']}
-                                    />
-                                    <Area type="monotone" dataKey="download" name="download" stroke="#10b981" fillOpacity={1} fill="url(#colorDownload)" strokeWidth={2} />
-                                    <Area type="monotone" dataKey="upload" name="upload" stroke="#3b82f6" fillOpacity={1} fill="url(#colorUpload)" strokeWidth={2} />
-                                </AreaChart>
-                            </ResponsiveContainer>
+                            <SpeedChart data={speedHistory} />
                         </div>
                     </div>
 
@@ -500,7 +450,7 @@ const TorrentDetails = ({ torrent, onToggleFile, onOpenFile, onOpenFileFolder, o
                                 <Clock size={16} /> <span className="text-xs font-medium">Time Left</span>
                             </div>
                             <div className="text-2xl font-bold text-foreground">
-                                {formatTime(torrent.timeRemaining)}
+                                {formatEta(torrent.timeRemaining, '--')}
                             </div>
                         </div>
                         <div className="bg-secondary/50 p-4 rounded-xl border border-border">

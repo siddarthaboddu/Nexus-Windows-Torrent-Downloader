@@ -5,6 +5,17 @@ import react from '@vitejs/plugin-react'
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  build: {
+    // React and friends change far less often than app code, so keeping them in
+    // their own chunk means a UI change does not invalidate the whole bundle.
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom']
+        }
+      }
+    }
+  },
   plugins: [
     react(),
     electron({

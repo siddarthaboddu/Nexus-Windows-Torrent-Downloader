@@ -61,9 +61,19 @@
   torrents. That is a rewrite of torrent lifecycle, persistence, and the IPC
   surface — a scoping conversation, not a patch.
 
-## ⚪ Housekeeping
+## ✅ Resolved since the last audit
 
-- **Bundle size**: the renderer bundle is 673 kB (198 kB gzipped), dominated by
-  `recharts`. `npm run build` warns about it. `recharts` is only used by the
-  speed chart in `TorrentDetails`; lazy-loading it behind `React.lazy` would
-  cut initial parse time. Not done — it trades a flash of layout for startup.
+- **Bundle size**: was 673 kB (198 kB gzipped) in a single chunk, dominated by
+  `recharts` (~380 kB plus the d3 shape/scale stack) for one 25-point
+  two-series sparkline. Replaced with `components/dashboard/SpeedChart.jsx`
+  (hand-drawn SVG, maths in `speedChartMath.js`), dropped `recharts` and the
+  unused `tailwind-merge` (-40 packages), and split Settings/Search behind
+  `React.lazy` with React in its own chunk. Renderer is now 390 kB
+  (109 kB gzipped) across 5 chunks; `npm run build` no longer warns.
+- **`formatBytes` duplicated 9x with 5 divergent behaviours** (different unit
+  ladders, zero handling, and a trailing-space quirk) plus 3 copies of
+  `formatTime` with two different semantics. Consolidated into
+  `src/utils/format.js` (`formatBytes`, `formatSpeed`, `formatEta`,
+  `formatClock`, `formatRatio`), shared by the renderer and the main process and
+  covered by unit tests.
+

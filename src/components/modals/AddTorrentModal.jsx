@@ -1,14 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Magnet, Upload, Folder, ArrowRight, ArrowLeft, Users, Activity } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext'
+import { formatBytes } from '../../utils/format'
 
-const formatBytes = (bytes) => {
-    if (!+bytes) return '0 B';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
-};
+// formatBytes now lives in ../../utils/format (shared, unit-tested).
 
 const AddTorrentModal = ({ isOpen, onClose, onAdd, defaultPath, initialMagnet, initialFile }) => {
     const notify = useToast()

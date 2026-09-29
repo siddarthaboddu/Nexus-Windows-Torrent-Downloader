@@ -9,6 +9,7 @@ import { resolveWithinRoot } from './utils/safePath.js'
 import { StreamManager } from './utils/StreamManager.js'
 import { scrapeSwarm } from './utils/trackerScrape.js'
 import { classifySwarm } from './utils/searchSort.js'
+import { formatBytes, formatSpeed } from '../src/utils/format.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -152,15 +153,9 @@ async function initWebTorrent() {
   }
 }
 
-// Format bytes to human readable
-function formatBytes(bytes, decimals = 2) {
-  if (!+bytes) return '0 B'
-  const k = 1024
-  const dm = decimals < 0 ? 0 : decimals
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB']
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]} `
-}
+// Byte/speed formatting now lives in ../src/utils/format (shared with the
+// renderer and unit-tested). The previous local copy appended a trailing space
+// to fake a gap before "/s", which leaked into the search result size column.
 
 // State management
 let managedTorrents = [] // { infoHash, magnetURI, path, paused, name }
@@ -2218,7 +2213,7 @@ app.whenReady().then(async () => {
 
       // Update Tray Tooltip if enabled
       if (appConfig.showSpeedInTray && tray) {
-        tray.setToolTip(`Nexus Torrent | DL: ${formatBytes(totalDownloadSpeed)}/s | UL: ${formatBytes(totalUploadSpeed)}/s`)
+        tray.setToolTip(`Nexus Torrent | DL: ${formatSpeed(totalDownloadSpeed)} | UL: ${formatSpeed(totalUploadSpeed)}`)
       } else if (tray) {
         tray.setToolTip('Nexus Torrent')
       }

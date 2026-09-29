@@ -20,7 +20,7 @@
 | **Frontend Framework** | React `^19.2.0`, ReactDOM `^19.2.0` | UI component tree, reactive state |
 | **Build & Bundler** | Vite `^7.2.4`, `vite-plugin-electron` | HMR dev server, client bundle & electron main/preload bundling |
 | **Styling** | TailwindCSS `^3.4.17`, PostCSS, Autoprefixer | Utility-first responsive dark glassmorphism design |
-| **Icons & Visuals** | Lucide React `^0.562.0`, Recharts `^3.6.0` | Modern SVG icons, network activity graphs |
+| **Icons & Visuals** | Lucide React `^0.562.0` | Modern SVG icons; the speed sparkline is hand-drawn SVG |
 | **Packaging** | Electron Builder `^26.0.12` | NSIS assisted installer generation |
 
 ---

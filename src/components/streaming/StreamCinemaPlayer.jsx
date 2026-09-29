@@ -23,6 +23,7 @@ import {
   Languages
 } from 'lucide-react'
 import clsx from 'clsx'
+import { formatClock } from '../../utils/format'
 
 // Client-side SRT -> WebVTT (Chromium <track> only understands WebVTT)
 const convertSrtToVtt = (text) => {
@@ -32,17 +33,7 @@ const convertSrtToVtt = (text) => {
   return `WEBVTT\n\n${normalized.trim()}\n`
 }
 
-const formatTime = (seconds) => {
-  if (isNaN(seconds) || seconds < 0) return '00:00'
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  const s = Math.floor(seconds % 60)
-
-  if (h > 0) {
-    return `${h}:${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`
-  }
-  return `${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`
-}
+// formatClock now lives in ../../utils/format (shared, unit-tested).
 
 // Start playback only with this much contiguous buffer. Deliberately small:
 // the source is loopback-backed by the swarm, and Chromium's own buffering
@@ -409,7 +400,7 @@ export default function StreamCinemaPlayer({
         // seeking before data arrives — playback starts from 0 instead
       }
       setCurrentTime(saved.t)
-      setResumeNote(`Resumed from ${formatTime(saved.t)}`)
+      setResumeNote(`Resumed from ${formatClock(saved.t)}`)
       setTimeout(() => setResumeNote(null), 4000)
     }
 
@@ -960,7 +951,7 @@ export default function StreamCinemaPlayer({
           {prebuffering ? (
             <>
               <p className="text-white text-xs font-semibold tracking-wider uppercase drop-shadow-md bg-black/60 px-3 py-1 rounded-full">
-                Pre-buffering {formatTime(bufferAhead)} / {formatTime(prebufferNeed)}
+                Pre-buffering {formatClock(bufferAhead)} / {formatClock(prebufferNeed)}
               </p>
               <p className="text-white/80 text-[11px] drop-shadow-md bg-black/60 px-3 py-1 rounded-full max-w-md text-center">
                 The download keeps running while paused — playback resumes automatically at 15 min ahead.
@@ -1182,7 +1173,7 @@ export default function StreamCinemaPlayer({
 
             {/* Time Stamp */}
             <div className="font-mono text-white/90 text-xs ml-2 select-none flex items-center gap-1.5">
-              <span>{formatTime(currentTime)} / {formatTime(duration)}</span>
+              <span>{formatClock(currentTime)} / {formatClock(duration)}</span>
               {bufferAhead > 1 && (
                 <span className="text-[10px] text-emerald-300 bg-emerald-500/20 border border-emerald-500/30 px-1.5 py-0.5 rounded-full" title="Contiguous video buffered ahead of the playhead">
                   +{Math.round(bufferAhead)}s

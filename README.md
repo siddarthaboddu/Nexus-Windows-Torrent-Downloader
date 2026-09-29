@@ -90,7 +90,7 @@ A modern, beautiful, and feature-rich torrent client built with Electron, React,
 - **Vite 7.2.4**: Lightning-fast build tool and dev server
 - **TailwindCSS 3.4.17**: Utility-first CSS framework
 - **Lucide React**: Beautiful icon library
-- **Recharts**: Data visualization for statistics
+- **Hand-rolled SVG sparkline** for the network-speed chart (no charting library)
 
 ### Backend
 - **Electron 39.2.7**: Cross-platform desktop framework
@@ -401,6 +401,8 @@ nexus/
 │   │   ├── dashboard/       # Dashboard components
 │   │   │   ├── TorrentList.jsx
 │   │   │   ├── TorrentDetails.jsx
+│   │   │   ├── SpeedChart.jsx        # Hand-drawn SVG speed sparkline
+│   │   │   ├── speedChartMath.js     # Sparkline geometry (tested)
 │   │   │   └── Settings.jsx
 │   │   ├── layout/          # Layout components
 │   │   │   ├── Layout.jsx
@@ -420,6 +422,8 @@ nexus/
 │   ├── hooks/               # Custom React hooks
 │   │   ├── useTorrents.js
 │   │   └── useTorrentStream.js
+│   ├── utils/               # Shared pure helpers
+│   │   └── format.js        # Byte/speed/time formatters (tested)
 │   ├── assets/              # Static assets
 │   ├── App.jsx              # Main App component
 │   ├── App.css              # App styles

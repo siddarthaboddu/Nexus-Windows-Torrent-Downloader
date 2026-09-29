@@ -1,14 +1,9 @@
 import React, { useState, useRef } from 'react'
 import { Play, UploadCloud, Link as LinkIcon, Loader2, Film, Sparkles, FolderDown, X } from 'lucide-react'
 import clsx from 'clsx'
+import { formatBytes } from '../../utils/format'
 
-const formatBytes = (bytes) => {
-  if (!bytes) return '0 B'
-  const k = 1024
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB']
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`
-}
+// formatBytes now lives in ../../utils/format (shared, unit-tested).
 
 export default function TorrentSourceInput({ onSelectSource, onCancel, isLoading, activeTorrents = [] }) {
   const [magnetInput, setMagnetInput] = useState('')
