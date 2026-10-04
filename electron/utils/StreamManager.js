@@ -30,6 +30,7 @@ const SUBTITLE_LANG_LABELS = {
   es: 'Spanish', spa: 'Spanish',
   fr: 'French', fre: 'French', fra: 'French',
   de: 'German', ger: 'German', deu: 'German',
+  it: 'Italian', ita: 'Italian',
   hi: 'Hindi', hin: 'Hindi',
   te: 'Telugu', tel: 'Telugu',
   ta: 'Tamil', tam: 'Tamil',
@@ -43,6 +44,21 @@ const SUBTITLE_LANG_LABELS = {
   ko: 'Korean', kor: 'Korean',
   zh: 'Chinese', chi: 'Chinese', zho: 'Chinese',
   ar: 'Arabic', ara: 'Arabic'
+}
+
+// Look up a live Torrent by infoHash on a WebTorrent client.
+//
+// WebTorrent 2.8.5 declares `client.get()` as `async`, so it returns a Promise
+// instead of a Torrent. The identity checks here (`client.get(h) === torrent`)
+// compared a Promise against a Torrent and were therefore always false, which
+// pinned isUsingMainClient to false and sent every stream through the ephemeral
+// client instead of reusing the main one. get() only scans the parsed
+// client.torrents array and compares infoHash, so scanning directly gives the
+// same answer synchronously.
+function findInClient (client, infoHash) {
+  if (!client || !infoHash) return null
+  const target = String(infoHash).toLowerCase()
+  return client.torrents.find(t => (t.infoHash || '').toLowerCase() === target) || null
 }
 
 function detectSubtitleLang(fileName) {
@@ -337,7 +353,7 @@ export class StreamManager {
       const t = this.parsedTorrents.get(hash)
       this.untrackParsed(hash)
       try {
-        if (t && !t.destroyed && this.streamClient && this.streamClient.get(hash) === t) {
+        if (t && !t.destroyed && this.streamClient && findInClient(this.streamClient, hash) === t) {
           await new Promise(res => {
             try { this.streamClient.remove(t, () => res()) } catch { res() }
           })
@@ -455,11 +471,11 @@ export class StreamManager {
       const match = source.match(/xt=urn:btih:([a-zA-Z0-9]+)/i)
       if (match && mainClient) {
         const hash = match[1].toLowerCase()
-        existingTorrent = mainClient.get(hash)
+        existingTorrent = findInClient(mainClient, hash)
       }
     } else if (typeof source === 'string' && mainClient) {
       const hash = source.toLowerCase()
-      existingTorrent = mainClient.get(hash)
+      existingTorrent = findInClient(mainClient, hash)
     }
 
     if (existingTorrent && existingTorrent.metadata && existingTorrent.files?.length) {
@@ -509,7 +525,7 @@ export class StreamManager {
       try {
         if (typeof source === 'string' && source.startsWith('magnet:?')) {
           const match = source.match(/xt=urn:btih:([a-zA-Z0-9]+)/i)
-          if (match) existingInStream = client.get(match[1].toLowerCase())
+          if (match) existingInStream = findInClient(client, match[1].toLowerCase())
         }
       } catch { }
 
@@ -600,16 +616,16 @@ export class StreamManager {
       const parsedTorrent = this.parsedTorrents.get(normHash)
       if (parsedTorrent && !parsedTorrent.destroyed) {
         torrent = parsedTorrent
-        this.isUsingMainClient = Boolean(mainClient && mainClient.get(normHash) === torrent)
+        this.isUsingMainClient = Boolean(mainClient && findInClient(mainClient, normHash) === torrent)
       }
 
       if (!torrent) {
         const streamClient = await this.getStreamClient()
-        torrent = streamClient.get(normHash)
+        torrent = findInClient(streamClient, normHash)
       }
 
       if (!torrent && mainClient) {
-        const mainTorrent = mainClient.get(normHash)
+        const mainTorrent = findInClient(mainClient, normHash)
         if (mainTorrent?.metadata && mainTorrent.files?.length) {
           torrent = mainTorrent
           this.isUsingMainClient = true

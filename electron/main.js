@@ -181,6 +181,36 @@ function extractBtih(source) {
   return m ? m[1].toLowerCase() : null
 }
 
+// Look up a live Torrent by infoHash.
+//
+// This replaces the old `client.get(hash)` call sites. WebTorrent 2.8.5 declares
+// get() as `async`, so it hands back a Promise rather than a Torrent. Every
+// caller here treated the result as a Torrent, which broke the add flow hard: a
+// Promise is always truthy, so the magnet dedup branch in addTorrentBySource()
+// was entered for every magnet, persisted a managed record with an empty
+// infoHash, and then threw `torrent.on is not a function` from
+// setupTorrentEventListeners(). Resume/Pause-all/Reverify silently no-op'd for
+// the same reason (the truthy Promise short-circuited their dedup guards).
+//
+// get() itself just scans the already-parsed client.torrents array and compares
+// infoHash, so scanning it directly gives an identical answer synchronously and
+// keeps the many synchronous callers working without a signature change.
+function findActiveTorrent(infoHash) {
+  if (!client || !infoHash) return null
+  const target = String(infoHash).toLowerCase()
+  return client.torrents.find(t => (t.infoHash || '').toLowerCase() === target) || null
+}
+
+// client.remove() is async and rejects when the id is unknown. Fire-and-forget
+// callers only need "best effort teardown", so swallow both the throw and the
+// rejection instead of leaking an unhandledRejection.
+function removeActiveTorrent(torrentId) {
+  try {
+    const result = client.remove(torrentId, () => { })
+    if (result && typeof result.catch === 'function') result.catch(() => { })
+  } catch { }
+}
+
 function updatePowerSaveBlocker() {
   const isDownloading = client && client.torrents.some(t => !t.done && t.progress < 1 && !t.paused)
   // Only block power save if downloading AND insomnia mode is enabled
@@ -219,6 +249,14 @@ function managedFilesForUi(managed) {
   return files
 }
 
+// A managed record is only usable if it has a real infoHash: BitTorrent v1 is
+// 40 hex chars, v2 is 64. Anything else (notably the empty string that the
+// async client.get() bug wrote on every failed magnet add) is a corrupt record
+// that renders as a blank row and can never match a live torrent.
+function isValidInfoHash(infoHash) {
+  return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(String(infoHash || '').trim())
+}
+
 async function saveTorrentsState() {
   // If already saving, queue another one
   if (isSaving) {
@@ -243,7 +281,9 @@ async function saveTorrentsState() {
   try {
     const data = await fs.readFile(CONFIG_PATH, 'utf-8').catch(() => '{}')
     const config = JSON.parse(data || '{}')
-    config.torrents = managedTorrents
+    // Single choke point for persistence: never write a record that load would
+    // reject, so corrupt state cannot be reintroduced by any add path.
+    config.torrents = managedTorrents.filter(t => isValidInfoHash(t?.infoHash))
     // Atomic write to prevent file corruption
     const tmpPath = `${CONFIG_PATH}.tmp`
     await fs.writeFile(tmpPath, JSON.stringify(config, null, 2))
@@ -263,20 +303,47 @@ async function loadTorrentsState() {
   try {
     const data = await fs.readFile(CONFIG_PATH, 'utf-8').catch(() => '{}')
     const config = JSON.parse(data || '{}')
-    if (Array.isArray(config.torrents)) {
-      managedTorrents = config.torrents.map(t => {
-        const totalUploaded = t.totalUploaded || (t.ratio && t.length ? Math.round(t.ratio * t.length) : 0)
-        const totalDownloaded = t.totalDownloaded || t.downloaded || (t.done && t.length ? t.length : 0)
-        return {
-          ...t,
-          infoHash: (t.infoHash || '').toLowerCase(),
-          deselectedFiles: Array.isArray(t.deselectedFiles) ? t.deselectedFiles : [],
-          baseUploaded: totalUploaded,
-          baseDownloaded: totalDownloaded,
-          totalUploaded: totalUploaded,
-          totalDownloaded: totalDownloaded
-        }
+    if (!Array.isArray(config.torrents)) return
+
+    // Self-heal: drop records with a missing/malformed infoHash and collapse
+    // duplicates. Without this, a record left behind by an earlier build shows
+    // up forever as an unremovable blank row (its hash can never match a live
+    // torrent, so pausing, resuming and removing it all silently do nothing).
+    const seen = new Set()
+    const valid = []
+    let dropped = 0
+
+    for (const t of config.torrents) {
+      const infoHash = String(t?.infoHash || '').trim().toLowerCase()
+      if (!isValidInfoHash(infoHash) || seen.has(infoHash)) {
+        dropped++
+        continue
+      }
+      seen.add(infoHash)
+
+      const totalUploaded = t.totalUploaded || (t.ratio && t.length ? Math.round(t.ratio * t.length) : 0)
+      const totalDownloaded = t.totalDownloaded || t.downloaded || (t.done && t.length ? t.length : 0)
+      valid.push({
+        ...t,
+        infoHash,
+        deselectedFiles: Array.isArray(t.deselectedFiles) ? t.deselectedFiles : [],
+        baseUploaded: totalUploaded,
+        baseDownloaded: totalDownloaded,
+        totalUploaded: totalUploaded,
+        totalDownloaded: totalDownloaded
       })
+    }
+
+    managedTorrents = valid
+
+    if (dropped > 0) {
+      console.warn(`[Config] Removed ${dropped} invalid/duplicate torrent record(s) from ${CONFIG_PATH}`)
+      managedFilesCache.clear()
+      // Rewrite the file so the repair is durable rather than repeating on
+      // every launch. Bypass the throttle: this is a startup one-off.
+      lastSaveTime = 0
+      saveQueued = false
+      await saveTorrentsState()
     }
   } catch (e) { }
 }
@@ -320,7 +387,7 @@ async function addTorrentBySource(torrentId, downloadDir) {
     const timer = setTimeout(() => {
       if (settled) return
       settled = true
-      try { client.remove(torrentSource, () => { }) } catch { }
+      try { removeActiveTorrent(torrentSource) } catch { }
       reject(new Error('Timed out waiting for torrent metadata. Check the magnet/peers and retry.'))
     }, METADATA_TIMEOUT_MS)
     try { timer.unref?.() } catch { }
@@ -332,7 +399,7 @@ async function addTorrentBySource(torrentId, downloadDir) {
       // Dedup: a magnet for an already-active torrent resolves to the live one
       const preHash = extractBtih(torrentSource)
       if (preHash) {
-        const dupe = client.get(preHash)
+        const dupe = findActiveTorrent(preHash)
         if (dupe) {
           const dupeHash = (dupe.infoHash || '').toLowerCase()
           if (!managedTorrents.find(t => (t.infoHash || '').toLowerCase() === dupeHash)) {
@@ -375,7 +442,7 @@ async function addTorrentBySource(torrentId, downloadDir) {
             try {
               const { free } = await checkDiskSpace(downloadDir)
               if (free < need) {
-                try { client.remove(torrent, () => { }) } catch { }
+                try { removeActiveTorrent(torrent) } catch { }
                 throw new Error(`Not enough disk space: need ${formatBytes(need)}, only ${formatBytes(free)} free on the destination drive.`)
               }
             } catch (e) {
@@ -726,7 +793,7 @@ function setupIpcHandlers() {
     let torrentName = null;
 
     if (client) {
-      const active = client.get(targetHash);
+      const active = findActiveTorrent(targetHash);
       if (active) {
         torrentPath = active.path;
         torrentName = active.name;
@@ -762,7 +829,7 @@ function setupIpcHandlers() {
     const hashLower = (infoHash || '').toLowerCase();
 
     if (client) {
-      const active = client.torrents?.find(t => (t.infoHash || '').toLowerCase() === hashLower) || client.get(infoHash);
+      const active = findActiveTorrent(hashLower);
       if (active) {
         torrentPath = active.path;
         torrentName = active.name;
@@ -997,7 +1064,7 @@ function setupIpcHandlers() {
   ipcMain.handle('show-torrent-context-menu', async (event, infoHash) => {
     const targetHash = (infoHash || '').toLowerCase();
     const t = managedTorrents.find(m => (m.infoHash || '').toLowerCase() === targetHash);
-    const active = client ? client.get(targetHash) : null;
+    const active = findActiveTorrent(targetHash);
     const isPaused = t ? t.paused : !active;
 
     const template = [
@@ -1263,11 +1330,11 @@ function setupIpcHandlers() {
 
     // Fallback to active torrent if not found in managed (edge case)
     if (!t && client) {
-      const active = client.get(targetHash)
+      const active = findActiveTorrent(targetHash)
       if (active) t = { name: active.name, path: active.path }
     }
 
-    if (client && client.get(targetHash)) {
+    if (findActiveTorrent(targetHash)) {
       // WebTorrent's remove() is async. Skip it for paused torrents, which are
       // intentionally absent from the live client, and report actual failures.
       try {
@@ -1316,7 +1383,7 @@ function setupIpcHandlers() {
 
     const targetHash = (infoHash || '').toLowerCase()
     // Get active torrent to save state
-    const torrent = client.get(targetHash)
+    const torrent = findActiveTorrent(targetHash)
 
     // Update managed state with final progress
     const t = managedTorrents.find(t => (t.infoHash || '').toLowerCase() === targetHash)
@@ -1365,7 +1432,7 @@ function setupIpcHandlers() {
     const t = managedTorrents.find(t => (t.infoHash || '').toLowerCase() === targetHash)
     if (t) {
       // Dedup: already in the swarm (double-click guard) — just unpause state
-      if (client.get(targetHash)) {
+      if (findActiveTorrent(targetHash)) {
         t.paused = false
         saveTorrentsState()
         return
@@ -1390,7 +1457,7 @@ function setupIpcHandlers() {
     if (managed) {
       managed.deselectedFiles = managed.deselectedFiles || []
     }
-    const active = client ? client.get(targetHash) : null
+    const active = findActiveTorrent(targetHash)
 
     for (const idx of indices) {
       if (active && active.files && active.files[idx]) {
@@ -1439,7 +1506,7 @@ function setupIpcHandlers() {
       saveTorrentsState()
     }
     if (client) {
-      const active = client.get(targetHash)
+      const active = findActiveTorrent(targetHash)
       if (active) {
         try { active.strategy = strategy } catch (e) {
           console.warn('[Strategy] Failed to apply:', e.message)
@@ -1482,7 +1549,7 @@ function setupIpcHandlers() {
     try {
       // WebTorrent remove() returns a promise. Await it before re-adding to
       // avoid a same-info-hash collision. Paused torrents are already absent.
-      if (client.get(targetHash)) await client.remove(targetHash)
+      if (findActiveTorrent(targetHash)) await client.remove(targetHash)
       t.paused = false
       client.add(t.magnetURI, { path: t.path, strategy: t.strategy || 'rarest' }, (torrent) => {
         console.log(`[Reverify] Started re-check for ${torrent.name}`)
@@ -1502,7 +1569,7 @@ function setupIpcHandlers() {
     managedTorrents.forEach(t => {
       if (!t.paused) {
         const tHash = (t.infoHash || '').toLowerCase()
-        const active = client ? client.get(tHash) : null
+        const active = findActiveTorrent(tHash)
         if (active) {
           const sessionUp = active.uploaded || 0
           const sessionDown = active.downloaded || 0
@@ -1513,7 +1580,7 @@ function setupIpcHandlers() {
           t.totalDownloaded = t.done && targetLength > 0 ? targetLength : Math.max(t.totalDownloaded || 0, (t.baseDownloaded || 0) + sessionDown)
           t.baseDownloaded = t.totalDownloaded
           t.ratio = t.totalDownloaded > 0 ? (t.totalUploaded / t.totalDownloaded) : 0
-          try { client.remove(tHash, () => { }) } catch { }
+          try { removeActiveTorrent(tHash) } catch { }
         }
         t.paused = true
       }
@@ -1527,7 +1594,7 @@ function setupIpcHandlers() {
     managedTorrents.forEach(t => {
       if (t.paused) {
         // Dedup: already in the swarm — just flip state, don't re-add
-        if (client.get((t.infoHash || '').toLowerCase())) {
+        if (findActiveTorrent((t.infoHash || '').toLowerCase())) {
           t.paused = false
           return
         }
@@ -1612,7 +1679,7 @@ function setupIpcHandlers() {
 
     // Dedup: already downloading/seeding — nothing to do
     const existingHash = (info.infoHash || '').toLowerCase()
-    if (existingHash && client.get(existingHash)) {
+    if (existingHash && findActiveTorrent(existingHash)) {
       return { success: true, infoHash: existingHash }
     }
 
