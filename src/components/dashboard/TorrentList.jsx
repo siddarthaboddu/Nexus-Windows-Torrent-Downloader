@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Pause, Play, Trash2, Package, ChevronDown, ChevronUp, Folder, RotateCw, Link, Check, Search, PauseCircle, PlayCircle } from 'lucide-react';
+import { ArrowDown, ArrowUp, Pause, Play, Trash2, Package, ChevronDown, ChevronUp, Folder, RotateCw, Link, Check, Search, PauseCircle, PlayCircle, Plus } from 'lucide-react';
 import { formatBytes, formatEta } from '../../utils/format';
 import TorrentDetails from './TorrentDetails';
 import clsx from 'clsx';
@@ -260,7 +260,8 @@ const TorrentList = ({
     openFile,
     openFileFolder,
     showFileContextMenu,
-    showTorrentContextMenu
+    showTorrentContextMenu,
+    onAddTorrent
 }) => {
     const [searchQuery, setSearchQuery] = useState('');
     const [sortBy, setSortBy] = useState(loadSortPreference);
@@ -271,9 +272,28 @@ const TorrentList = ({
 
     if (torrents.length === 0) {
         return (
-            <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
-                <p>No active downloads</p>
-            </div>
+            <section
+                aria-labelledby="empty-transfers-title"
+                className="glass-panel flex flex-col items-center justify-center rounded-2xl border border-dashed border-border px-6 py-16 text-center"
+            >
+                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                    <Package size={24} aria-hidden="true" />
+                </div>
+                <h3 id="empty-transfers-title" className="text-lg font-semibold text-foreground">No transfers yet</h3>
+                <p className="mt-2 max-w-md text-sm text-muted-foreground">
+                    Add a magnet link or choose a .torrent file to get started. You can also drag a .torrent file into the app.
+                </p>
+                {onAddTorrent && (
+                    <button
+                        type="button"
+                        onClick={onAddTorrent}
+                        className="mt-6 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 font-medium text-white shadow-lg shadow-primary/20 transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    >
+                        <Plus size={16} aria-hidden="true" />
+                        Add your first torrent
+                    </button>
+                )}
+            </section>
         )
     }
 

@@ -976,7 +976,7 @@ export default function StreamCinemaPlayer({
               {isGating && (
                 <button
                   onClick={ungateAndPlay}
-                  className="pointer-events-auto px-4 py-1.5 rounded-full bg-primary hover:bg-blue-600 text-white text-xs font-semibold shadow-lg transition-all active:scale-95"
+                  className="pointer-events-auto px-4 py-1.5 rounded-full bg-primary hover:bg-primary/90 text-white text-xs font-semibold shadow-lg transition-all active:scale-95"
                 >
                   Play now
                 </button>
@@ -985,7 +985,7 @@ export default function StreamCinemaPlayer({
                 <div className="flex items-center gap-2 pointer-events-auto">
                   <button
                     onClick={startPrebuffer}
-                    className="px-4 py-1.5 rounded-full bg-primary hover:bg-blue-600 text-white text-xs font-semibold shadow-lg transition-all active:scale-95"
+                    className="px-4 py-1.5 rounded-full bg-primary hover:bg-primary/90 text-white text-xs font-semibold shadow-lg transition-all active:scale-95"
                   >
                     Pre-buffer 15 min
                   </button>
@@ -1026,7 +1026,7 @@ export default function StreamCinemaPlayer({
           </div>
           <button
             onClick={() => onOpenExternal(streamData.streamUrl)}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-blue-600 text-white font-semibold text-sm shadow-lg shadow-blue-500/25 transition-all active:scale-95"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white font-semibold text-sm shadow-lg shadow-primary/25 transition-all active:scale-95"
           >
             <ExternalLink size={16} />
             <span>Open in VLC or Default Player</span>

@@ -162,9 +162,33 @@ const Settings = () => {
     return (
         <div className="space-y-8 animate-in slide-in-from-bottom-5 duration-500">
             <div className="-mb-5 flex justify-end"><SaveStatus status={saveStatus.general} /></div>
+            <nav
+                aria-label="Settings sections"
+                className="sticky top-8 z-20 -mx-2 flex gap-2 overflow-x-auto rounded-xl border border-border bg-background/95 p-2 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/85"
+            >
+                {[
+                    ['settings-download-location', 'Downloads'],
+                    ['settings-appearance', 'Appearance'],
+                    ['settings-system', 'System'],
+                    ['settings-network', 'Network'],
+                    ['settings-notifications', 'Notifications'],
+                    ['settings-interface', 'Interface'],
+                    ['settings-bandwidth', 'Bandwidth'],
+                    ['settings-speed-scheduler', 'Scheduler'],
+                    ['settings-seeding-goals', 'Seeding goals']
+                ].map(([id, label]) => (
+                    <a
+                        key={id}
+                        href={`#${id}`}
+                        className="shrink-0 rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        {label}
+                    </a>
+                ))}
+            </nav>
             {/* Download Location */}
-            <div className="glass-panel p-6 rounded-2xl space-y-4">
-                <div className="flex items-center gap-3 text-white mb-2">
+            <div id="settings-download-location" className="glass-panel scroll-mt-24 p-6 rounded-2xl space-y-4">
+                <div className="flex items-center gap-3 text-foreground mb-2">
                     <Folder className="text-primary" />
                     <h3 className="text-lg font-semibold">Download Location</h3>
                 </div>
@@ -230,8 +254,8 @@ const Settings = () => {
             </div>
 
             {/* Appearance */}
-            <div className="glass-panel p-6 rounded-2xl space-y-4">
-                <div className="flex items-center gap-3 text-white mb-2">
+            <div id="settings-appearance" className="glass-panel scroll-mt-24 p-6 rounded-2xl space-y-4">
+                <div className="flex items-center gap-3 text-foreground mb-2">
                     <Sun className="text-yellow-500" />
                     <h3 className="text-lg font-semibold">Appearance</h3>
                 </div>
@@ -260,8 +284,8 @@ const Settings = () => {
             </div>
 
             {/* System Settings */}
-            <div className="glass-panel p-6 rounded-2xl space-y-4">
-                <div className="flex items-center gap-3 text-white mb-2">
+            <div id="settings-system" className="glass-panel scroll-mt-24 p-6 rounded-2xl space-y-4">
+                <div className="flex items-center gap-3 text-foreground mb-2">
                     <Monitor className="text-purple-500" />
                     <h3 className="text-lg font-semibold">System</h3>
                 </div>
@@ -310,8 +334,8 @@ const Settings = () => {
             </div>
 
             {/* Network Settings */}
-            <div className="glass-panel p-6 rounded-2xl space-y-4">
-                <div className="flex items-center gap-3 text-white mb-2">
+            <div id="settings-network" className="glass-panel scroll-mt-24 p-6 rounded-2xl space-y-4">
+                <div className="flex items-center gap-3 text-foreground mb-2">
                     <Shield className="text-emerald-500" />
                     <h3 className="text-lg font-semibold">Network</h3>
                 </div>
@@ -405,8 +429,8 @@ const Settings = () => {
             </div>
 
             {/* Notification Settings */}
-            <div className="glass-panel p-6 rounded-2xl space-y-4">
-                <div className="flex items-center gap-3 text-white mb-2">
+            <div id="settings-notifications" className="glass-panel scroll-mt-24 p-6 rounded-2xl space-y-4">
+                <div className="flex items-center gap-3 text-foreground mb-2">
                     <Bell className="text-amber-500" />
                     <h3 className="text-lg font-semibold">Notifications</h3>
                 </div>
@@ -463,8 +487,8 @@ const Settings = () => {
             </div>
 
             {/* UI Customization */}
-            <div className="glass-panel p-6 rounded-2xl space-y-4">
-                <div className="flex items-center gap-3 text-white mb-2">
+            <div id="settings-interface" className="glass-panel scroll-mt-24 p-6 rounded-2xl space-y-4">
+                <div className="flex items-center gap-3 text-foreground mb-2">
                     <Monitor className="text-pink-500" />
                     <h3 className="text-lg font-semibold">Interface</h3>
                 </div>
@@ -500,8 +524,8 @@ const Settings = () => {
             </div>
 
             {/* Bandwidth Limits */}
-            <div className="glass-panel p-6 rounded-2xl space-y-4">
-                <div className="flex items-center gap-3 text-white mb-2">
+            <div id="settings-bandwidth" className="glass-panel scroll-mt-24 p-6 rounded-2xl space-y-4">
+                <div className="flex items-center gap-3 text-foreground mb-2">
                     <div className="p-1 bg-emerald-500/10 rounded">
                         <ArrowDown className="text-emerald-500" size={20} />
                     </div>
@@ -548,7 +572,7 @@ const Settings = () => {
                     <SaveStatus status={saveStatus.limits} />
                     <button
                         onClick={() => updateConfig({ downloadLimit: config.downloadLimit, uploadLimit: config.uploadLimit }, { section: 'limits', label: 'Bandwidth limits', notifySuccess: true })}
-                        className="px-6 py-2 bg-primary hover:bg-primary/90 text-white font-medium rounded-lg transition-colors shadow-lg shadow-blue-500/20"
+                        className="px-6 py-2 bg-primary hover:bg-primary/90 text-white font-medium rounded-lg transition-colors shadow-lg shadow-primary/20"
                     >
                         Save Limits
                     </button>
@@ -556,8 +580,8 @@ const Settings = () => {
             </div>
 
             {/* Speed Scheduler */}
-            <div className="glass-panel p-6 rounded-2xl space-y-4">
-                <div className="flex items-center gap-3 text-white mb-2">
+            <div id="settings-speed-scheduler" className="glass-panel scroll-mt-24 p-6 rounded-2xl space-y-4">
+                <div className="flex items-center gap-3 text-foreground mb-2">
                     <div className="p-1 bg-sky-500/10 rounded">
                         <Timer className="text-sky-500" size={20} />
                     </div>
@@ -626,7 +650,7 @@ const Settings = () => {
                         <SaveStatus status={saveStatus.schedule} />
                         <button
                             onClick={() => updateConfig({ speedSchedule: config.speedSchedule }, { section: 'schedule', label: 'Speed schedule', notifySuccess: true })}
-                            className="px-6 py-2 bg-primary hover:bg-primary/90 text-white font-medium rounded-lg transition-colors shadow-lg shadow-blue-500/20"
+                            className="px-6 py-2 bg-primary hover:bg-primary/90 text-white font-medium rounded-lg transition-colors shadow-lg shadow-primary/20"
                         >
                             Save Schedule
                         </button>
@@ -635,8 +659,8 @@ const Settings = () => {
             </div>
 
             {/* Seeding Goals */}
-            <div className="glass-panel p-6 rounded-2xl space-y-4">
-                <div className="flex items-center gap-3 text-white mb-2">
+            <div id="settings-seeding-goals" className="glass-panel scroll-mt-24 p-6 rounded-2xl space-y-4">
+                <div className="flex items-center gap-3 text-foreground mb-2">
                     <div className="p-1 bg-emerald-500/10 rounded">
                         <Upload className="text-emerald-500" size={20} />
                     </div>
@@ -684,7 +708,7 @@ const Settings = () => {
                     <SaveStatus status={saveStatus.goals} />
                     <button
                         onClick={() => updateConfig({ seedRatioLimit: Number(config.seedRatioLimit) || 0, seedTimeLimitMin: Number(config.seedTimeLimitMin) || 0 }, { section: 'goals', label: 'Seeding goals', notifySuccess: true })}
-                        className="px-6 py-2 bg-primary hover:bg-primary/90 text-white font-medium rounded-lg transition-colors shadow-lg shadow-blue-500/20"
+                        className="px-6 py-2 bg-primary hover:bg-primary/90 text-white font-medium rounded-lg transition-colors shadow-lg shadow-primary/20"
                     >
                         Save Goals
                     </button>

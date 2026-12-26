@@ -15,6 +15,7 @@ const AddTorrentModal = ({ isOpen, onClose, onAdd, defaultPath, initialMagnet, i
     const [health, setHealth] = useState(null); // { loading } | { info } | { error }
     const [diskSpace, setDiskSpace] = useState(null);
     const fileInputRef = useRef(null);
+    const dialogRef = useRef(null);
     const selectFolder = async () => window.ipcRenderer ? window.ipcRenderer.invoke('select-folder') : null;
 
     const effectiveDestination = destination || defaultPath || '';
@@ -146,18 +147,50 @@ const AddTorrentModal = ({ isOpen, onClose, onAdd, defaultPath, initialMagnet, i
         }
     };
 
+    const handleDialogKeyDown = (e) => {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            handleClose();
+            return;
+        }
+
+        if (e.key !== 'Tab') return;
+        const focusable = Array.from(dialogRef.current?.querySelectorAll(
+            'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+        ) || []).filter((element) => element.getClientRects().length > 0);
+        if (focusable.length === 0) return;
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+        }
+    };
+
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={handleClose} />
+            <div aria-hidden="true" className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={handleClose} />
 
-            <div className="w-full max-w-lg bg-card border border-border rounded-2xl shadow-2xl relative z-10 overflow-hidden transform transition-all animate-in fade-in zoom-in-95 duration-200">
+            <div
+                ref={dialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="add-torrent-dialog-title"
+                onKeyDown={handleDialogKeyDown}
+                tabIndex={-1}
+                className="w-full max-w-lg bg-card border border-border rounded-2xl shadow-2xl relative z-10 overflow-hidden transform transition-all animate-in fade-in zoom-in-95 duration-200"
+            >
                 <div className="p-6">
                     <div className="flex justify-between items-center mb-6">
-                        <h3 className="text-xl font-semibold text-foreground">
+                        <h3 id="add-torrent-dialog-title" className="text-xl font-semibold text-foreground">
                             {step === 1 ? 'Add Torrent' : 'Download Destination'}
                         </h3>
-                        <button onClick={handleClose} className="p-1 hover:bg-secondary rounded-full transition-colors text-muted-foreground hover:text-foreground">
-                            <X size={20} />
+                        <button type="button" aria-label="Close Add Torrent dialog" onClick={handleClose} className="p-1 hover:bg-secondary rounded-full transition-colors text-muted-foreground hover:text-foreground">
+                            <X size={20} aria-hidden="true" />
                         </button>
                     </div>
 

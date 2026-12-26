@@ -6,7 +6,7 @@ import DeleteTorrentModal from './components/modals/DeleteTorrentModal'
 import StreamView from './components/streaming/StreamView'
 import { useTorrents } from './hooks/useTorrents'
 import { useToast } from './contexts/ToastContext'
-import { Plus } from 'lucide-react'
+import { ArrowLeft, Plus } from 'lucide-react'
 
 // Settings and Search are only reachable from their own tab, so neither is
 // needed for first paint. Splitting them keeps them out of the initial bundle
@@ -22,6 +22,7 @@ const TabFallback = () => (
 function App() {
   const notify = useToast()
   const [activeTab, setActiveTab] = useState('dashboard')
+  const tabHistoryRef = useRef([])
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
   const {
     torrents,
@@ -49,6 +50,35 @@ function App() {
   const [initialFile, setInitialFile] = useState(null)
   const [isDraggingFile, setIsDraggingFile] = useState(false)
   const [streamRequest, setStreamRequest] = useState(null) // { magnet, ts } from Search
+
+  const navigateToTab = useCallback((tab) => {
+    if (activeTab === tab) return
+    tabHistoryRef.current.push(activeTab)
+    setActiveTab(tab)
+  }, [activeTab])
+
+  const goBack = useCallback(() => {
+    const previousTab = tabHistoryRef.current.pop()
+    if (previousTab) {
+      setActiveTab(previousTab)
+    } else {
+      setActiveTab(current => current === 'dashboard' ? current : 'dashboard')
+    }
+  }, [])
+
+  const canGoBack = tabHistoryRef.current.length > 0 || activeTab !== 'dashboard'
+
+  useEffect(() => {
+    const handleBackShortcut = (event) => {
+      if (event.altKey && event.key === 'ArrowLeft' && canGoBack) {
+        event.preventDefault()
+        goBack()
+      }
+    }
+
+    window.addEventListener('keydown', handleBackShortcut)
+    return () => window.removeEventListener('keydown', handleBackShortcut)
+  }, [canGoBack, goBack])
 
   const torrentsRef = useRef(torrents)
   useEffect(() => {
@@ -248,7 +278,7 @@ function App() {
       onDrop={handleWindowDrop}
       className="h-full w-full"
     >
-      <Layout activeTab={activeTab} setActiveTab={setActiveTab} stats={stats} config={appConfig}>
+      <Layout activeTab={activeTab} setActiveTab={navigateToTab} stats={stats} config={appConfig}>
         {isDraggingFile && (
           <div className="fixed inset-0 z-[999] bg-background/80 backdrop-blur-md border-4 border-dashed border-primary flex flex-col items-center justify-center pointer-events-none animate-in fade-in zoom-in-95 duration-200">
             <div className="p-6 rounded-2xl bg-card border border-border shadow-2xl flex flex-col items-center gap-3">
@@ -261,17 +291,30 @@ function App() {
 
         <div className="p-8 pb-20">
           <div className="flex justify-between items-center mb-8 animate-accordion-down">
-            <h2 className="text-3xl font-bold text-foreground tracking-tight">
-              {activeTab === 'dashboard' ? 'Overview' :
-                activeTab === 'transfers' ? 'Active Transfers' :
-                  activeTab === 'stream' ? 'Stream Video' :
-                    activeTab === 'search' ? 'Search Torrents' :
-                      'Settings'}
-            </h2>
+            <div className="flex items-center gap-4 min-w-0">
+              <button
+                type="button"
+                onClick={goBack}
+                disabled={!canGoBack}
+                aria-label="Go back"
+                title="Go back (Alt+Left)"
+                className="flex shrink-0 items-center gap-2 rounded-xl border border-border bg-secondary/50 px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ArrowLeft size={17} />
+                <span>Back</span>
+              </button>
+              <h2 className="text-3xl font-bold text-foreground tracking-tight truncate">
+                {activeTab === 'dashboard' ? 'Overview' :
+                  activeTab === 'transfers' ? 'Active Transfers' :
+                    activeTab === 'stream' ? 'Stream Video' :
+                      activeTab === 'search' ? 'Search Torrents' :
+                        'Settings'}
+              </h2>
+            </div>
 
             <button
               onClick={() => setIsAddModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-blue-600 rounded-lg text-white font-medium transition-colors shadow-lg shadow-blue-500/25"
+              className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/90 rounded-lg text-white font-medium transition-colors shadow-lg shadow-primary/25"
             >
               <Plus size={18} />
               <span>Add Torrent</span>
@@ -332,6 +375,7 @@ function App() {
                   openFileFolder={openFileFolder}
                   showFileContextMenu={showFileContextMenu}
                   showTorrentContextMenu={showTorrentContextMenu}
+                  onAddTorrent={() => setIsAddModalOpen(true)}
                 />
               </div>
             </div>
@@ -354,6 +398,7 @@ function App() {
                 openFileFolder={openFileFolder}
                 showFileContextMenu={showFileContextMenu}
                 showTorrentContextMenu={showTorrentContextMenu}
+                onAddTorrent={() => setIsAddModalOpen(true)}
               />
             </div>
           )}
@@ -369,7 +414,7 @@ function App() {
                 defaultPath={defaultPath}
                 onStreamMagnet={(magnet) => {
                   setStreamRequest({ magnet, ts: Date.now() })
-                  setActiveTab('stream')
+                  navigateToTab('stream')
                 }}
               />
             </div>

@@ -26,9 +26,21 @@
     },
     "files": [
       "dist-electron/**/*",
-      "dist/**/*"
+      "dist/**/*",
+      "!dist/new_app_icon.png",
+      "!dist/tray copy.png",
+      "!**/*.map",
+      "!**/prebuilds/android-*/**",
+      "!**/prebuilds/ios-*/**",
+      "!**/prebuilds/darwin-*/**",
+      "!**/prebuilds/linux-*/**",
+      "!**/prebuilds/win32-ia32/**",
+      "!**/prebuilds/win32-arm64/**"
     ],
     "win": {
+      "electronLanguages": [
+        "en-US"
+      ],
       "target": "nsis"
     },
     "protocols": {
@@ -52,10 +64,6 @@
   },
   "dependencies": {
     "check-disk-space": "^3.4.0",
-    "clsx": "^2.1.1",
-    "lucide-react": "^0.562.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
     "webtorrent": "^2.8.5"
   },
   "devDependencies": {
@@ -64,14 +72,18 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",
     "autoprefixer": "^10.4.23",
+    "clsx": "^2.1.1",
     "electron": "^39.2.7",
     "electron-builder": "^26.0.12",
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
+    "lucide-react": "^0.562.0",
     "png2icons": "^2.0.1",
     "postcss": "^8.5.6",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
     "tailwindcss": "^3.4.17",
     "vite": "^7.2.4",
     "vite-plugin-electron": "^0.29.0",

@@ -4,41 +4,34 @@
 
 @layer base {
   :root {
-    /* iOS Glass Light Theme */
-    /* Cool Clean White Background */
-    --background: 210 20% 98%;
-    /* Deep Black/Gray Text (Zinc-900) */
-    --foreground: 240 10% 3.9%;
+    /* Soft sage surfaces with a deep evergreen accent. */
+    --background: 145 24% 95.5%;
+    --foreground: 155 24% 13%;
 
-    /* Pure White Cards for Glass Effect */
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
+    --card: 145 28% 98%;
+    --card-foreground: 155 24% 13%;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
+    --popover: 145 28% 98%;
+    --popover-foreground: 155 24% 13%;
 
-    /* iOS Blue */
-    --primary: 211 100% 50%;
+    --primary: 151 62% 31%;
     --primary-foreground: 0 0% 100%;
 
-    /* Light Grey/Blue for Secondary Elements */
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 145 27% 90%;
+    --secondary-foreground: 155 28% 20%;
 
-    /* Soft Muted Text */
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted: 145 22% 92%;
+    --muted-foreground: 155 12% 40%;
 
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
+    --accent: 143 31% 88%;
+    --accent-foreground: 155 33% 19%;
 
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
 
-    /* Subtle Borders */
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 211 100% 50%;
+    --border: 145 18% 84%;
+    --input: 145 18% 82%;
+    --ring: 151 62% 38%;
 
     /* Rounded iOS Corners */
     --radius: 1rem;
@@ -93,6 +86,14 @@
 .glass-panel {
   @apply bg-card/70 backdrop-blur-xl border border-primary/10 shadow-sm;
 }
+
+.light .glass-panel {
+  box-shadow: 0 12px 32px -24px hsl(151 45% 24% / 0.3);
+}
+
+.light .text-emerald-400 { color: hsl(151 62% 29%); }
+.light .text-teal-400 { color: hsl(168 66% 27%); }
+.light .text-blue-400 { color: hsl(166 68% 29%); }
 
 /* Custom Scrollbar for sleek look */
 ::-webkit-scrollbar {

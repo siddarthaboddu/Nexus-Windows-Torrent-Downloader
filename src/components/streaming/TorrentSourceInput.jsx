@@ -77,7 +77,7 @@ export default function TorrentSourceInput({ onSelectSource, onCancel, isLoading
           <span>Dual-Mode Live Video Streaming</span>
         </div>
         <h1 className="text-4xl font-extrabold text-foreground tracking-tight sm:text-5xl">
-          Watch Torrents <span className="bg-clip-text text-transparent bg-gradient-to-r from-blue-400 via-indigo-400 to-purple-500">Instantly</span>
+          Watch Torrents <span className="bg-clip-text text-transparent bg-gradient-to-r from-emerald-500 via-green-500 to-teal-500">Instantly</span>
         </h1>
         <p className="text-muted-foreground max-w-xl mx-auto text-sm sm:text-base">
           Stream movies, TV shows, and video clips sequentially straight from the BitTorrent swarm. No waiting for full downloads, zero permanent disk clutter.
@@ -128,7 +128,7 @@ export default function TorrentSourceInput({ onSelectSource, onCancel, isLoading
               className={clsx(
                 "flex items-center gap-2 px-6 py-3 rounded-xl font-medium text-sm transition-all shadow-lg",
                 magnetInput.trim() && !isLoading
-                  ? "bg-primary hover:bg-blue-600 text-white shadow-blue-500/25 cursor-pointer scale-100 active:scale-95"
+                  ? "bg-primary hover:bg-primary/90 text-white shadow-primary/25 cursor-pointer scale-100 active:scale-95"
                   : "bg-secondary text-muted-foreground opacity-50 cursor-not-allowed"
               )}
             >

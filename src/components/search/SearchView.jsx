@@ -75,10 +75,15 @@ export default function SearchView({ onStreamMagnet, defaultPath }) {
         <form onSubmit={runSearch} className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <label htmlFor="torrent-search-query" className="sr-only">
+              {provider === 'yts' ? 'Search movies' : 'Search torrents'}
+            </label>
             <input
+              id="torrent-search-query"
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              aria-describedby="search-query-hint"
               placeholder={provider === 'yts' ? 'Search movies… (e.g. Dune)' : 'Search torrents… (e.g. Big Buck Bunny)'}
               className="w-full bg-secondary/60 border border-border rounded-xl py-3 pl-11 pr-4 text-foreground placeholder:text-muted-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
             />
@@ -106,13 +111,20 @@ export default function SearchView({ onStreamMagnet, defaultPath }) {
             <button
               type="submit"
               disabled={status === 'loading' || query.trim().length < 2}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-blue-600 disabled:opacity-50 text-white text-sm font-semibold shadow-lg shadow-blue-500/25 transition-all active:scale-95"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 disabled:opacity-50 text-white text-sm font-semibold shadow-lg shadow-primary/25 transition-all active:scale-95"
             >
               {status === 'loading' ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
               <span>Search</span>
             </button>
           </div>
         </form>
+        <p id="search-query-hint" className="mt-2 text-xs text-muted-foreground">
+          {status === 'loading'
+            ? 'Searching…'
+            : query.trim().length < 2
+              ? 'Enter at least 2 characters to enable Search.'
+              : 'Press Enter or select Search.'}
+        </p>
         <p className="text-[11px] text-muted-foreground mt-3">
           Results come from public indexes and may vary in availability — check the swarm health before downloading large payloads.
         </p>
@@ -221,7 +233,7 @@ export default function SearchView({ onStreamMagnet, defaultPath }) {
                   <button
                     onClick={() => handleDownload(row)}
                     disabled={busyMagnet === row.magnet}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-blue-600 disabled:opacity-50 text-white text-xs font-semibold shadow-md shadow-blue-500/20 transition-all active:scale-95"
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary/90 disabled:opacity-50 text-white text-xs font-semibold shadow-md shadow-primary/20 transition-all active:scale-95"
                   >
                     {busyMagnet === row.magnet ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
                     <span>Download</span>

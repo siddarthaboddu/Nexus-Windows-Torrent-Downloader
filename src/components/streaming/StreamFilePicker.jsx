@@ -41,7 +41,7 @@ export default function StreamFilePicker({ torrentInfo, onSelectFile, onCancel }
       {/* Torrent Header Card */}
       <div className="glass-panel p-6 rounded-3xl border border-border flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl">
         <div className="flex items-start gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center flex-shrink-0 text-white shadow-lg shadow-blue-500/20">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center flex-shrink-0 text-white shadow-lg shadow-emerald-700/20">
             <Film size={24} />
           </div>
           <div className="min-w-0">
@@ -153,7 +153,7 @@ export default function StreamFilePicker({ torrentInfo, onSelectFile, onCancel }
 
                 <button
                   onClick={() => onSelectFile(file.index)}
-                  className="flex-shrink-0 flex items-center gap-2 px-4 py-2 rounded-xl bg-primary hover:bg-blue-600 text-white text-xs font-semibold shadow-md shadow-blue-500/20 transition-all active:scale-95"
+                  className="flex-shrink-0 flex items-center gap-2 px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-semibold shadow-md shadow-primary/20 transition-all active:scale-95"
                 >
                   <Play size={14} className="fill-current" />
                   <span>Stream This</span>
